@@ -1,7 +1,7 @@
 {
- "lastRun": "2026-12-12T20:09:00.667Z",
+ "lastRun": "2026-12-12T20:14:31.590Z",
  "mode": "incremental",
- "books": 177465,
+ "books": 177481,
  "shelves": 20,
  "shards": 89,
  "counts": {
@@ -9,7 +9,7 @@
   "stories": 2276,
   "kids": 2858,
   "religion": 37741,
-  "aco": 614,
+  "aco": 630,
   "medicine": 1170,
   "history": 8667,
   "literature": 2420,
@@ -26,7 +26,7 @@
   "comics": 199,
   "en-all": 28472
  },
- "searchIndexBytes": 18043792,
+ "searchIndexBytes": 18045496,
  "videos": 0,
  "audiobooks": 0,
  "narrationGrants": 0,
