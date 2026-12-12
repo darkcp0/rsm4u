@@ -926,8 +926,8 @@
       if (list.some(function (b) { return heroTitleOk(b) && A.isReadable(b); })) { renderHero(manifest, heroMount, list, false); return; }
       var hero = el('section', 'nf-hero');
       var inner = el('div', 'nf-hero-inner'), copy = el('div', 'nf-hero-copy');
-      copy.appendChild(el('span', 'nf-kicker', 'RSMBOOK'));
-      copy.appendChild(el('h1', null, isAr2() ? 'مكتبة RSMBOOK' : 'The RSMBOOK Library'));
+      copy.appendChild(el('span', 'nf-kicker', 'RSM4BOOKS'));
+      copy.appendChild(el('h1', null, isAr2() ? 'مكتبة RSM4BOOKS' : 'The RSM4BOOKS Library'));
       copy.appendChild(el('p', 'nf-hero-tagline', isAr2() ? 'تصفّح المكتبة واقرأ الكتب المتاحة داخل الموقع.' : 'Browse the library and read available books here.'));
       var browse = el('a', 'nf-btn is-primary', isAr2() ? 'تصفّح المكتبة' : 'Browse the library'); browse.href = '#/browse';
       copy.appendChild(browse); inner.appendChild(copy); hero.appendChild(inner); heroMount.appendChild(hero);
@@ -1339,9 +1339,9 @@
 
   function share(book) {
     var url = location.origin + location.pathname.replace(/index\.html$/, '') + 'index.html#/book/' + encodeURIComponent(book.id);
-    var title = (I.field ? I.field(book, 'title') : book.title) || 'RSMBOOK';
+    var title = (I.field ? I.field(book, 'title') : book.title) || 'RSM4BOOKS';
     if (navigator.share) {
-      navigator.share({ title: title, text: title + ' — RSMBOOK', url: url }).catch(function () {});
+      navigator.share({ title: title, text: title + ' — RSM4BOOKS', url: url }).catch(function () {});
       return;
     }
     var done = function () { U.toast(s('copied')); };
@@ -1587,7 +1587,7 @@
         page.innerHTML = '';
         var miss = el('div', 'nf-sec');
         miss.appendChild(el('p', 'nf-note', s('noResults')));
-        var back = el('a', 'nf-btn is-ghost', 'RSMBOOK');
+        var back = el('a', 'nf-btn is-ghost', 'RSM4BOOKS');
         back.href = '#/';
         miss.appendChild(back);
         page.appendChild(miss);
@@ -1633,7 +1633,7 @@
     var back = el('a', 'nf-btn is-ghost');
     back.href = '#/';
     back.style.marginBottom = '16px';
-    back.textContent = '→ RSMBOOK';
+    back.textContent = '→ RSM4BOOKS';
     copy.appendChild(back);
     copy.appendChild(el('h1', null, U.titleOf(book)));
     var subBits = [];
@@ -1699,10 +1699,10 @@
     hero.appendChild(inner);
     page.appendChild(hero);
 
-    document.title = ((I.field ? I.field(book, 'title') : book.title) || 'RSMBOOK') + ' — RSMBOOK';
+    document.title = ((I.field ? I.field(book, 'title') : book.title) || 'RSM4BOOKS') + ' — RSM4BOOKS';
     try {
       var ogT = document.querySelector('meta[property="og:title"]');
-      if (ogT) ogT.setAttribute('content', (I.field ? I.field(book, 'title') : book.title) || 'RSMBOOK');
+      if (ogT) ogT.setAttribute('content', (I.field ? I.field(book, 'title') : book.title) || 'RSM4BOOKS');
       var ogI = document.querySelector('meta[property="og:image"]');
       if (ogI) ogI.setAttribute('content', U.coverOf(book));
     } catch (e) {}
