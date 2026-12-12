@@ -170,7 +170,7 @@
   <button class="btn" id="next" type="button">التالي ›</button>
 </div>
 
-<script src="rights.js"></script>
+<script src="rights.js?v=3"></script>
 <script src="i18n.js"></script>
 <script src="catalog.js"></script>
 <script src="library.js"></script>
@@ -511,21 +511,10 @@
           });
         }
       }
+      if (gate && gate.knownTextBlock && gate.knownTextBlock(b)) { rightsBlocked(); return; }
       if (b.metaOnly || (b.src && b.src !== 'ia' && b.src !== 'g')) { noReader(); return; }
-      if (!gate) { if (b.comic) rightsBlocked(); else startReading(); return; }
-      if (gate.allowsReader(b)) { startReading(); return; }
-      if (!b.comic) { rightsBlocked(); return; }
-      /* Stored verdict says no: ask the item's own metadata once before refusing. */
-      fetch(b.meta || ('https://archive.org/metadata/' + encodeURIComponent(b.ident || b.id)), { cache: 'force-cache' })
-        .then(function (r) { return r.json(); })
-        .then(function (meta) {
-          var v = gate.classify(b, meta);
-          if (!v || v.readable !== true) throw new Error('rights');
-          b.rights = { status: v.status, evidence: v.evidence || '', checked: '' };
-          b.readable = true;
-          startReading();
-        })
-        .catch(rightsBlocked);
+      if (!gate || !gate.allowsReader(b)) { rightsBlocked(); return; }
+      startReading();
     }).catch(function () {
       fail('<p>' + t('reader.failed') + '</p><p><a href="index.html">RSM4U</a></p>');
     });
