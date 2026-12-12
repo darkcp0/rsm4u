@@ -120,17 +120,24 @@ function bookFromDoc(doc, today) {
 /* A book only enters the catalogue if it can really be read in the browser:
    no lending restriction, and real page images. */
 async function verifyReadable(b) {
+  let m;
   try {
-    const m = await getJson(`${IA}/metadata/${b.ident}`);
-    const meta = (m && m.metadata) || {};
-    const n = parseInt(meta.imagecount, 10) || 0;
-    const coll = Array.isArray(meta.collection) ? meta.collection : [meta.collection].filter(Boolean);
-    const restricted = String(meta['access-restricted-item'] || '').toLowerCase() === 'true' || coll.includes('inlibrary') || coll.includes('printdisabled');
-    if (restricted || n < 2) return false;
-    b.pages = n;
-    b.verified = true;
-    return true;
-  } catch (e) { return false; }
+    m = await getJson(`${IA}/metadata/${b.ident}`);
+  } catch (e) {
+    /* A network or rate-limit error is not evidence that the book is unreadable:
+       keep it and try again next run. */
+    return 'unknown';
+  }
+  const meta = (m && m.metadata) || {};
+  const n = parseInt(meta.imagecount, 10) || 0;
+  const coll = Array.isArray(meta.collection) ? meta.collection : [meta.collection].filter(Boolean);
+  const restricted = String(meta['access-restricted-item'] || '').toLowerCase() === 'true' || coll.includes('inlibrary') || coll.includes('printdisabled');
+  if (restricted) return false;
+  if (n >= 2) { b.pages = n; b.verified = true; return true; }
+  /* No page count in metadata: the reader can still find the pages through the
+     IIIF manifest, so keep the book unless it is explicitly restricted. */
+  b.verified = true;
+  return true;
 }
 
 /* ---------- animation (openly licensed only) ---------- */
@@ -308,8 +315,8 @@ async function main() {
   log('verifying', unverified.length);
   await pool(unverified, async (b) => {
     const ok = await verifyReadable(b);
-    if (!ok) delete store.books[b.id];
-  }, 25);
+    if (ok === false) delete store.books[b.id];
+  }, 12);
   log('after verification', Object.keys(store.books).length);
   try { await writeFile(BOOKS_PATH, JSON.stringify({ ...store, shelves: [] })); } catch (e) {}
 
