@@ -113,6 +113,7 @@ const SHELF_META = [
   ['politics', 'سياسة', 'Politics'],
   ['cooking', 'طبخ', 'Cooking'],
   ['travel', 'رحلات وجغرافيا', 'Travel'],
+  ['audio', 'روايات مسموعة', 'Audiobooks'],
   ['general', 'كتب عامة', 'General'],
   ['comics', 'قصص مصورة وكوميكس', 'Comics & manga'],
   ['en-all', 'كتب بالإنجليزية', 'English books'],
@@ -128,6 +129,7 @@ const GENRE_SHELVES = ['religion', 'medicine', 'novels', 'stories', 'history', '
    hadith book. A record with no scores at all (one classified by the old
    substring rules) keeps the old first-match behaviour. */
 function shelfOf(b) {
+  if (b.audio) return 'audio';
   if (b.law) return 'morocco-law';
   if (b.comic) return 'comics';
   if (b.lang === 'en') return 'en-all';
@@ -157,7 +159,7 @@ const TEXT_BASE = 'mediatype:texts AND -collection:inlibrary -collection:printdi
 const Q_ARABIC = 'language:ara AND ' + TEXT_BASE;
 const Q_ENGLISH = 'language:eng AND mediatype:texts AND collection:gutenberg';
 const Q_COMICS = 'mediatype:texts AND collection:(comics OR comics_in_manga) AND -collection:inlibrary';
-const SCRAPE_FIELDS = 'identifier,title,creator,year,language,downloads,publicdate,subject';
+const SCRAPE_FIELDS = 'identifier,title,creator,year,language,downloads,publicdate,subject,format';
 
 /* The scrape API walks the whole result set with a cursor, which is how a full
    100,000-item build stays inside the runner's time limit: 10,000 rows a call,
@@ -264,6 +266,12 @@ function bookFromDoc(doc, today, lang) {
   if (lang === 'en') { b.lang = 'en'; b.ar = false; }
   const pages = parseInt(doc.imagecount, 10) || 0;
   if (pages >= 2) b.pages = pages;
+  /* The archive lists every file an item holds. DjVuTXT, EPUB and a text PDF
+     mean a machine can read the words aloud; Image Container PDF means the
+     pages are pictures. Detection from the file inventory, not a guess from an
+     extension. */
+  const fmt = Array.isArray(doc.format) ? doc.format.join('|') : String(doc.format || '');
+  if (fmt) b.fmt = fmt;
   return b;
 }
 
@@ -403,6 +411,57 @@ async function loadTelegramItems(today) {
     out.push(b);
   }
   log('telegram', out.length, 'book posts,', out.filter((b) => b.cover).length, 'with a cover');
+  return out;
+}
+
+/* ---------- audiobooks ----------
+
+   LibriVox recordings on the Internet Archive: public domain, per-track
+   metadata, and files that answer range requests with CORS open, so they play
+   in the site without a redirect. scripts/audio.py harvests them into
+   data/audio.json; this only reads that file, so a build never depends on the
+   archive being reachable.
+
+   An audiobook is readable false and playable true: there is no page to read,
+   there is something to listen to. */
+const AUDIO_PATH = path.join(DATA, 'audio.json');
+async function loadAudioItems(today) {
+  if (!existsSync(AUDIO_PATH)) return [];
+  let store = null;
+  try {
+    store = JSON.parse(await readFile(AUDIO_PATH, 'utf8'));
+  } catch (e) {
+    log('audio store unreadable', e.message);
+    return [];
+  }
+  const out = [];
+  for (const v of Object.values((store && store.items) || {})) {
+    const tracks = (v.tracks || []).filter((t) => t && t.u && /^https:\/\/[^/]+\.archive\.org\//.test(t.u));
+    if (!tracks.length) continue;
+    out.push({
+      id: v.id || 'ia-audio:' + v.ident,
+      src: 'ia-audio',
+      ident: v.ident,
+      title: v.title,
+      author: v.author || '',
+      year: v.year || null,
+      lang: v.lang === 'ar' ? 'ar' : (v.lang || 'other'),
+      ar: v.lang === 'ar',
+      cover: v.cover,
+      details: v.details,
+      audio: {
+        t: tracks.map((t) => [t.t, t.u, t.l || 0]),
+        d: v.duration || tracks.reduce((n, t) => n + (t.l || 0), 0),
+        tc: tracks.length,
+      },
+      playable: true,
+      readable: false,
+      downloads: v.downloads || 0,
+      genres: [],
+      added: today,
+    });
+  }
+  if (out.length) log('audiobooks', out.length, 'recordings,', out.reduce((n, b) => n + b.audio.tc, 0), 'tracks');
   return out;
 }
 
@@ -603,10 +662,21 @@ function rangesFor(shelfNames) {
 /* One search-index entry: [title, author, id, readable(0/1), lang('a'|'e'), shelfCode].
    The last three are what the site's filters read, so a search never has to
    download a shard to know a book's language or shelf. */
+/* A record has a text source when the archive's own file inventory says so.
+   Nothing else counts: an unknown record answers 0, because a listen button on
+   a scan is a dead button. */
+function hasText(b) {
+  if (b.audio) return false;
+  if (b.text === true) return true;
+  if (!b.fmt) return false;
+  return /DjVuTXT|EPUB|Text PDF|Additional Text PDF|DjVu XML|Kindle/i.test(b.fmt);
+}
+
 function entryFor(b) {
   /* A metadata-only item (an official text we link to but do not host) is not
      readable here, whatever its shelf. */
-  const readable = b.metaOnly ? false : (!b.comic || b.readable === true);
+  /* An audiobook has no pages: it is playable, not readable. */
+  const readable = b.audio ? false : (b.metaOnly ? false : (!b.comic || b.readable === true));
   const pop = Math.min(9, Math.max(0, Math.floor(Math.log10((b.downloads || 0) + 1))));
   const entry = [
     String(b.title || '').slice(0, 60),
@@ -618,11 +688,16 @@ function entryFor(b) {
     b.kids ? 'c' : '',
     pop
   ];
-  /* Position 8, present only when the cover was measured blank: "b". A
-     trailing element rather than a new middle field keeps every existing
-     reader of the entry working unchanged, and costs the index about 5 bytes
-     on the few records that carry it. */
-  if (b.blank) entry.push('b');
+  /* Position 8 is the cover flag: "b" when the cover was measured blank, an
+     empty string otherwise, so position 9 always lands in the same place.
+     Position 9 is the text flag: 1 when this build detected a real readable
+     text source (EPUB, DjVu text, or a text-layer PDF in the item's own file
+     inventory), 0 otherwise. A listen button may only appear on a 1: reading a
+     scan aloud is exactly what cannot be done.
+
+     Both are trailing, so a reader that stops at position 7 is unaffected. */
+  entry.push(b.blank ? 'b' : '');
+  entry.push(hasText(b) ? 1 : 0);
   return entry;
 }
 
@@ -952,6 +1027,15 @@ async function main() {
   }
   if (resolved.length) log('resolved public-domain editions', resolved.length);
 
+  /* --- audiobooks: their own shelf, played from the archive's own nodes --- */
+  const audioItems = await loadAudioItems(today);
+  const audioIds = new Set(items.map((b) => b.id));
+  for (const b of audioItems) {
+    if (audioIds.has(b.id)) continue;
+    items.push(b);
+    audioIds.add(b.id);
+  }
+
   /* --- the user's Telegram channel: books only, metadata-only, real covers --- */
   const tgItems = await loadTelegramItems(today);
   const tgIds = new Set(items.map((b) => b.id));
@@ -1004,6 +1088,36 @@ async function main() {
     if (replaced) log('open library covers applied to', replaced, 'records');
   }
 
+  /* Descriptions from scripts/descriptions.py: only text that came with a source
+     URL is applied. A record with nothing found stays without a description. */
+  const descPath = path.join(DATA, 'descriptions.json');
+  if (existsSync(descPath)) {
+    let desc = {};
+    try { desc = JSON.parse(require('node:fs').readFileSync(descPath, 'utf8')); } catch (e) { desc = {}; }
+    let filled = 0;
+    for (const b of items) {
+      const v = desc[b.id];
+      if (v && v.d && v.src) { b.desc = String(v.d).slice(0, 600); b.descSrc = v.src; filled++; }
+    }
+    if (filled) log('descriptions applied to', filled, 'records');
+  }
+
+  /* Formats: the archive's own file inventory, written by scripts/formats.py.
+     This is what lets the index say whether a record really has a text layer,
+     so the site offers a listen button only where a machine can read it. */
+  const fmtPath = path.join(DATA, 'formats.json');
+  if (existsSync(fmtPath)) {
+    try {
+      const fmts = JSON.parse(await readFile(fmtPath, 'utf8'));
+      let stamped = 0;
+      for (const b of items) {
+        const f = fmts[b.ident || b.id];
+        if (f) { b.fmt = f; stamped++; }
+      }
+      if (stamped) log('formats applied to', stamped, 'records');
+    } catch (e) { log('formats unreadable', e.message); }
+  }
+
   /* Shelf assignment and order: shelves are contiguous, best-loved first. */
   items.forEach((b) => { b.__shelf = shelfOf(b); });
   items.sort((a, b) => {
@@ -1041,6 +1155,7 @@ async function main() {
     counts,
     searchIndexBytes: indexes.title,
     videos: videoCount,
+    audiobooks: items.filter((b) => b.audio).length,
     sources: [
       'Internet Archive — Arabic texts (free to read, no lending)',
       'Project Gutenberg on the Internet Archive',
