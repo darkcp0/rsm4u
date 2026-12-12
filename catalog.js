@@ -48,6 +48,10 @@
     return t.indexOf('\u0627\u0644') === 0 && t.length > 3 ? t.slice(2).trim() : t;
   }
 
+  function searchFold(s) {
+    return norm(s).split(' ').map(stripAl).filter(Boolean).join(' ');
+  }
+
   /* One file per first letter; ASCII letters keep their own name, everything
      else becomes "u" plus its code point, so a path never needs escaping. */
   function bucket(s) {
@@ -98,27 +102,25 @@
   /* Search over one or more letter files. Entry shape, kept tiny on purpose:
      [title, author, identifier, readableFlag?] */
   function score(entry, needle, words) {
-    var title = str(entry[0]).toLowerCase();
-    var author = str(entry[1]).toLowerCase();
-    var nt = norm(title), na = norm(author);
+    var nt = searchFold(entry[0]), na = searchFold(entry[1]), aliases = searchFold(entry[12]);
+    var all = nt + ' ' + na + ' ' + aliases;
+    if (words.length > 1 && !words.every(function (w) { return all.indexOf(w) >= 0; })) return 0;
     var s = 0;
-    if (nt.indexOf(needle) === 0) s += 100;
+    if (nt === needle) s += 180;
+    else if (nt.indexOf(needle) === 0) s += 100;
     else if ((' ' + nt).indexOf(' ' + needle) > 0) s += 70;
     else if (nt.indexOf(needle) > 0) s += 45;
     if (na.indexOf(needle) === 0) s += 60;
     else if (na.indexOf(needle) > 0) s += 35;
-    for (var i = 0; i < words.length; i++) {
-      var w = words[i];
-      if (w === needle) continue;
-      if (nt.indexOf(w) >= 0) s += 12;
-      if (na.indexOf(w) >= 0) s += 8;
-    }
-    if (s && entry[3] !== 0) s += 3;
+    if (aliases.indexOf(needle) === 0) s += 95;
+    else if (aliases.indexOf(needle) > 0) s += 24;
+    if (!s && words.length > 1) s = 18;
+    if (s && entry[3] === 1) s += 3;
     return s;
   }
 
   function search(query, files) {
-    var needle = norm(query);
+    var needle = searchFold(query);
     if (!needle) return [];
     var words = needle.split(' ').filter(function (w) { return w.length > 1; });
     var seen = Object.create(null);
@@ -155,6 +157,7 @@
     IDX_BUCKETS: IDX_BUCKETS,
     ARABIC: ARABIC,
     norm: norm,
+    searchFold: searchFold,
     stripAl: stripAl,
     bucket: bucket,
     bucketsFor: bucketsFor,
