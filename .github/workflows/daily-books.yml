@@ -88,6 +88,7 @@ jobs:
         # with blank: true so the site can draw its typographic cover instead.
         run: |
           python3 -m pip install --quiet pillow
+          python3 scripts/olcovers.py --root .
           python3 scripts/covers.py --root . --limit 15000
 
       - name: Build the sharded catalogue
