@@ -98,6 +98,30 @@
       box.appendChild(send);
       box.appendChild(msg);
 
+      /* email + password (a real account, not a link) */
+      var f2 = el('div', 'nf-field');
+      f2.appendChild(el('label', null, t('أو بالباسورد', 'Or with a password')));
+      var pw = el('input');
+      pw.type = 'password';
+      pw.placeholder = '••••••••';
+      pw.autocomplete = 'current-password';
+      f2.appendChild(pw);
+      box.appendChild(f2);
+      var pwBtn = el('button', 'nf-btn is-ghost', t('دخول بالباسورد', 'Sign in with password'));
+      pwBtn.type = 'button';
+      pwBtn.style.marginTop = '8px';
+      var pwMsg = el('p', 'nf-note');
+      pwBtn.addEventListener('click', function () {
+        var email = (input.value || '').trim();
+        if (!email || !pw.value) { pwMsg.textContent = t('دخل البريد والباسورد.', 'Enter email and password.'); return; }
+        pwMsg.textContent = t('كنحاول…', 'Signing in…');
+        (B.auth.signInWithPassword ? B.auth.signInWithPassword(email, pw.value) : Promise.reject(new Error('not supported')))
+          .then(function () { pwMsg.textContent = ''; wrap.remove(); paintAuth(); toast(t('مرحبا بيك', 'Signed in')); })
+          .catch(function (e) { pwMsg.textContent = t('ما قدرناش: ', 'Failed: ') + (e && e.message ? e.message : 'error'); });
+      });
+      box.appendChild(pwBtn);
+      box.appendChild(pwMsg);
+
       var gh = el('button', 'nf-btn is-ghost', 'GitHub');
       gh.type = 'button';
       gh.style.marginTop = '10px';

@@ -68,6 +68,9 @@
   @keyframes fadein { from { opacity: .35; } to { opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { .fade-in { animation: none; } .progressbar i { transition: none; } }
   .fontctl { display: inline-flex; gap: 4px; }
+  .filterbar { position: sticky; top: 44px; z-index: 25; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+    justify-content: center; padding: 8px 12px; background: rgba(11,12,16,.97); border-bottom: 1px solid rgba(255,255,255,.09); }
+  .filterbar .btn.is-on { background: #f2b23f; color: #1a1206; }
   .embednote a { color: #f2b23f; text-decoration: underline; }
 </style>
 </head>
@@ -80,6 +83,7 @@
     <button class="btn" id="zoom-out" type="button">−</button>
     <button class="btn" id="zoom-in" type="button">+</button>
     <button class="btn" id="warm" type="button">سيبيا</button>
+    <button class="btn" id="filters" type="button" title="فلاتر الصفحة">🎛 فلاتر</button>
     <button class="btn" id="mode" type="button" title="وضع القراءة">☰ عمودي</button>
     <button class="btn" id="theme" type="button" title="السمة">◐</button>
     <span class="fontctl" id="fontctl" hidden>
@@ -92,6 +96,21 @@
 </div>
 
 <div class="progressbar" id="progressbar" hidden><i></i></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="nf-sharpen"><feConvolveMatrix order="3" kernelMatrix="0 -1 0 -1 5 -1 0 -1 0" preserveAlpha="true"/></filter></svg>
+
+<div class="filterbar" id="filterbar" hidden>
+  <button class="btn" type="button" data-f="none">عادي</button>
+  <button class="btn" type="button" data-f="contrast">تباين عالي</button>
+  <button class="btn" type="button" data-f="sharp">وضوح +</button>
+  <button class="btn" type="button" data-f="smooth">تنعيم الضجيج</button>
+  <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#a3a8b4">
+    سطوع <input id="f-bright" type="range" min="70" max="130" value="100" style="width:90px">
+  </label>
+  <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#a3a8b4">
+    تباين <input id="f-contrast" type="range" min="70" max="160" value="100" style="width:90px">
+  </label>
+</div>
 
 <div class="stage" id="stage">
   <div class="msg" id="msg"><div class="spinner"></div><span id="msg-text">كنفتح الكتاب…</span></div>
@@ -207,6 +226,7 @@
     img.style.width = zoom + '%';
     img.classList.add('fade-in');
     img.src = pageUrl(page);
+    applyFilters();
     updatePager();
     var pre = new Image();
     pre.src = pageUrl(page + 1);
@@ -650,7 +670,7 @@
       im.loading = 'lazy';
       im.alt = '';
       im.dataset.i = String(i);
-      im.onload = function () { im.classList.remove('pending'); vCount = Math.max(vCount, i + 1); };
+      im.onload = function () { im.classList.remove('pending'); vCount = Math.max(vCount, i + 1); applyFilters(); };
       im.onerror = function () { vErrors++; im.remove(); };
       im.src = pageUrl(i);
       box.appendChild(im);
@@ -716,6 +736,7 @@
           canvas.style.width = '100%';
           canvas.style.maxWidth = view.width + 'px';
           stage.appendChild(canvas);
+          applyFilters();
           pg.render({ canvasContext: canvas.getContext('2d'), viewport: view }).promise.then(function () {
             updatePager();
             savePos();
@@ -801,6 +822,59 @@
     var m = (new URLSearchParams(location.search).get('mode') || '').toLowerCase();
     return (m === 'pdf' || m === 'epub' || m === 'vertical' || m === 'text') ? m : '';
   }
+
+  /* ---------- page filters (contrast, sharpen, noise) ---------- */
+  var FILT = 'rsm4u.reader.filters';
+  var filterState = { preset: 'none', brightness: 100, contrast: 100 };
+  try {
+    var savedF = JSON.parse(localStorage.getItem(FILT) || 'null');
+    if (savedF) filterState = savedF;
+  } catch (e) {}
+
+  function filterCss() {
+    var parts = [];
+    var c = filterState.contrast;
+    var b = filterState.brightness;
+    if (filterState.preset === 'contrast') { c = Math.max(c, 145); b = Math.min(b, 108); }
+    if (filterState.preset === 'smooth') parts.push('blur(0.35px)');
+    if (c !== 100) parts.push('contrast(' + (c / 100).toFixed(2) + ')');
+    if (b !== 100) parts.push('brightness(' + (b / 100).toFixed(2) + ')');
+    if (filterState.preset === 'sharp') parts.push('url(#nf-sharpen)');
+    return parts.join(' ') || 'none';
+  }
+
+  function applyFilters() {
+    var css = filterCss();
+    Array.prototype.forEach.call(document.querySelectorAll('.page-img, .vscroll img, #textpage'), function (n) {
+      n.style.filter = css;
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('#filterbar [data-f]'), function (b) {
+      b.classList.toggle('is-on', b.getAttribute('data-f') === filterState.preset);
+    });
+    try { localStorage.setItem(FILT, JSON.stringify(filterState)); } catch (e) {}
+  }
+
+  document.getElementById('filters').addEventListener('click', function () {
+    var bar = document.getElementById('filterbar');
+    bar.hidden = !bar.hidden;
+    applyFilters();
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('#filterbar [data-f]'), function (b) {
+    b.addEventListener('click', function () {
+      filterState.preset = b.getAttribute('data-f');
+      applyFilters();
+    });
+  });
+  document.getElementById('f-bright').addEventListener('input', function (e) {
+    filterState.brightness = parseInt(e.target.value, 10) || 100;
+    applyFilters();
+  });
+  document.getElementById('f-contrast').addEventListener('input', function (e) {
+    filterState.contrast = parseInt(e.target.value, 10) || 100;
+    applyFilters();
+  });
+  document.getElementById('f-bright').value = filterState.brightness;
+  document.getElementById('f-contrast').value = filterState.contrast;
 
   document.getElementById('mode').addEventListener('click', function () {
     if (mode === 'vertical') {

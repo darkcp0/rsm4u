@@ -188,6 +188,18 @@
     });
   }
 
+  /* Email + password, for accounts that were created directly in Supabase
+     (the disposable test user) and for anyone who sets a password later. */
+  function signInWithPassword(email, password) {
+    return init().then(function () {
+      if (!sb) throw new Error('backend_unavailable');
+      return sb.auth.signInWithPassword({ email: email, password: password }).then(function (res) {
+        if (res.error) throw res.error;
+        return res.data;
+      });
+    });
+  }
+
   function signInWithMagicLink(email, redirectTo) {
     return init().then(function () {
       return sb.auth.signInWithOtp({
@@ -521,6 +533,7 @@
     status: status,
     config: CONFIG,
     auth: {
+      signInWithPassword: signInWithPassword,
       signInWithGitHub: signInWithGitHub,
       signInWithMagicLink: signInWithMagicLink,
       signOut: signOut,
