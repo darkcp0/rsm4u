@@ -657,6 +657,7 @@
           rows.appendChild(shell.sec);
           U.fillRow(shell.scroller, books, { strict: true });
           if (shell.scroller.children.length < 4) shell.sec.remove();
+          rows.appendChild(sentinel);
         }).catch(function () {});
         return;
       }
@@ -664,13 +665,20 @@
     }
     var sentinel = el('div');
     sentinel.style.height = '1px';
-    rows.appendChild(sentinel);
-    if (typeof window.IntersectionObserver === 'function') {
-      var moreIO = new window.IntersectionObserver(function (en) {
-        if (en[0].isIntersecting) appendMore();
-      }, { rootMargin: '1200px' });
-      moreIO.observe(sentinel);
+    /* A scroll trigger rather than an IntersectionObserver: the sentinel moves
+       down as rows are added, and an observer would not fire again while it
+       stays on screen. */
+    var busy = false;
+    function maybeMore() {
+      if (busy || exhausted) return;
+      var near = window.scrollY + window.innerHeight > document.body.scrollHeight - 1400;
+      if (!near) return;
+      busy = true;
+      appendMore();
+      setTimeout(function () { busy = false; }, 600);
     }
+    window.addEventListener('scroll', maybeMore, { passive: true });
+    setTimeout(maybeMore, 800);
 
     plan.forEach(function (item) {
       var shell = U.rowShell(item.title, { more: item.more });
@@ -694,6 +702,7 @@
         io.observe(shell.sec);
       } else run();
     });
+    rows.appendChild(sentinel);
   }
 
   /* الأساطير: the hand-curated famous-works row, straight from overrides.json. */
