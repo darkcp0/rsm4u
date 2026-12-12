@@ -1,20 +1,15 @@
 {
- "lastRun": "2026-12-12T19:32:34.940Z",
+ "lastRun": "2026-12-12T20:03:14.334Z",
  "mode": "incremental",
- "books": 176854,
- "verifiedTotal": 2510,
- "verifiedShelves": {
-  "novels": 1,
-  "stories": 2,
-  "en-all": 2507
- },
- "shelves": 19,
+ "books": 177467,
+ "shelves": 20,
  "shards": 89,
  "counts": {
-  "novels": 3561,
+  "novels": 3559,
   "stories": 2278,
   "kids": 2858,
   "religion": 37741,
+  "aco": 614,
   "medicine": 1170,
   "history": 8667,
   "literature": 2420,
@@ -27,11 +22,11 @@
   "politics": 1322,
   "cooking": 238,
   "travel": 798,
-  "general": 74652,
+  "general": 74654,
   "comics": 199,
-  "en-all": 28473
+  "en-all": 28472
  },
- "searchIndexBytes": 18333020,
+ "searchIndexBytes": 18043961,
  "videos": 0,
  "audiobooks": 0,
  "narrationGrants": 0,
