@@ -417,9 +417,9 @@ html[data-theme="light"] .nf-title-hero::before {
 }
 
 /* ---------- one visual system: focus, rhythm, type ---------- */
-:root { --radius-card: 12px; --radius-panel: 16px; --row-gap: 34px; }
+:root { --radius-card: 12px; --radius-panel: 16px; --row-gap: 22px; }
 .nf-rows > .nf-row + .nf-row { margin-top: var(--row-gap); }
-.nf-row-head h2 { font-size: clamp(17px, 1.35vw, 21px); line-height: 1.25; letter-spacing: -.2px; }
+.nf-row-head h2 { font-size: clamp(15px, 1.15vw, 18px); line-height: 1.2; letter-spacing: -.1px; font-weight: 800; }
 .nf-row-blurb { margin-top: 4px; font-size: 12.5px; line-height: 1.6; color: var(--muted); }
 .nf-card-title { line-height: 1.4; }
 .nf-card-art { border-radius: var(--radius-card); }

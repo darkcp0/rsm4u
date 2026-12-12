@@ -776,7 +776,9 @@
     plan.push({ key: 'picks', title: s('picks'), lazy: loadPicks, strict: true });
 
     ROWS.forEach(function (r) {
-      if (A.shelfById && !A.shelfById(r.id)) return;
+      /* Curated rows are pipeline rows, not catalogue shelves, so they must
+         not be filtered out by the shelf lookup. */
+      if (r.id.indexOf('curated-') !== 0 && A.shelfById && !A.shelfById(r.id)) return;
       plan.push({ key: r.id, title: shelfLabel(r.id), blurb: SHELF_BLURB[r.id] || '', lazy: function () { return shelfBooks(r.id, 18); }, more: '#/shelf/' + encodeURIComponent(r.id), strict: true });
     });
 
