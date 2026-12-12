@@ -212,8 +212,8 @@
        screen it is upscaled and looks soft. The IIIF page image is the same
        picture at a size that stays sharp, so it is tried first and the small
        thumbnail is the fallback. */
-    return probe(id ? firstPage(id) : '').then(function (url) {
-      return url || probe(cover);
+    return probe(cover).then(function (url) {
+      return url || (book.src === 'ia' && id ? probe(firstPage(id)) : null);
     });
   }
 
@@ -437,7 +437,7 @@
      from its own page). */
   var SPARSE_MIN = 5;
   var PERSONAL_ROWS = { 'متابعة القراءة': 1, 'قائمتي': 1, 'Continue': 1, 'My List': 1, 'سجل القراءة': 1, 'Reading history': 1 };
-  function markSparse(scroller, n) {
+  function markSparse(scroller, n, preserve) {
     var host = scroller.closest ? scroller.closest('.nf-row') : null;
     if (!host) return;
     var personal = false;
@@ -447,7 +447,7 @@
       personal = Object.keys(PERSONAL_ROWS).some(function (k) { return t.indexOf(k) === 0; });
     }
     if (n >= SPARSE_MIN) { host.classList.remove('is-sparse'); return; }
-    if (!personal) { host.remove(); return; }
+    if (!personal && !preserve) { host.remove(); return; }
     host.classList.add('is-sparse');
     host.style.setProperty('--sparse', String(Math.max(2, n)));
   }
@@ -461,7 +461,7 @@
       var frag = document.createDocumentFragment();
       list.forEach(function (b) { frag.appendChild(nfCard(b, opts)); });
       scroller.appendChild(frag);
-      markSparse(scroller, list.length);
+      markSparse(scroller, list.length, opts.preserve);
       return;
     }
     /* A curated row is only painted once its covers are known to load, so it
@@ -485,7 +485,7 @@
     return clean || raw;
   }
 
-  window.RSMnf._util = { el: el, s: s, num: num, plain: plain, titleOf: titleOf, withCovers: withCovers, coverProbe: coverProbe, toast: toast, coverOf: coverOf, iaMeta: iaMeta, nfCard: nfCard, rowShell: rowShell, fillRow: fillRow, skeletonRow: skeletonRow, progressOf: progressOf, saveProgress: saveProgress, profile: profile, saveProfile: saveProfile, inList: inList, toggleList: toggleList, noteOpen: noteOpen };
+  window.RSMnf._util = { el: el, s: s, num: num, plain: plain, titleOf: titleOf, withCovers: withCovers, coverProbe: coverProbe, blankCover: blankCover, toast: toast, coverOf: coverOf, iaMeta: iaMeta, nfCard: nfCard, rowShell: rowShell, fillRow: fillRow, skeletonRow: skeletonRow, progressOf: progressOf, saveProgress: saveProgress, profile: profile, saveProfile: saveProfile, inList: inList, toggleList: toggleList, noteOpen: noteOpen };
 })();
 
 /* ---------- homepage: hero + rows ---------- */
@@ -673,8 +673,8 @@
         });
         /* each candidate must have a cover that actually shows something */
         return Promise.all(cands.map(function (b) {
-          return coverProbe(b).then(function (url) {
-            return coverUsable(url).then(function (ok) { return ok ? { b: b, url: url } : null; });
+          return U.coverProbe(b).then(function (url) {
+            return U.blankCover(url).then(function (blank) { return url && !blank ? { b: b, url: url } : null; });
           }).catch(function () { return null; });
         })).then(function (rows) {
           rows.forEach(function (r) {
@@ -918,7 +918,7 @@
     var plan = [];
     /* The most famous and legendary novels open the page, above the reader's
        own rows: it is the first thing anyone sees when the site loads. */
-    plan.push({ key: 'legends', title: s('legends'), lazy: loadLegends, strict: true });
+    plan.push({ key: 'legends', title: s('legends'), lazy: loadLegends, curated: true });
     var prog = U.progressOf ? null : null;
     var progress = window.RSMnf._util.progressOf;
     var all = (function () {
@@ -937,6 +937,7 @@
       plan.push({ key: 'list', title: s('yourList'), lazy: function () { return fillPersonal(listBooks); }, strict: true, personal: true });
     }
 
+    var curatedAt = plan.length;
     var reads = (function () { try { return JSON.parse(localStorage.getItem('rsm4u.reads.v1') || '{}') || {}; } catch (e) { return {}; } })();
     var trendIds = Object.keys(reads).sort(function (a, b) { return reads[b] - reads[a]; }).slice(0, 18);
     if (trendIds.length >= 3) {
@@ -956,9 +957,7 @@
     plan.push({ key: 'picks', title: s('picks'), lazy: loadPicks, strict: true });
 
     ROWS.forEach(function (r) {
-      /* Curated rows are pipeline rows, not catalogue shelves, so they must
-         not be filtered out by the shelf lookup. */
-      if (r.id.indexOf('curated-') !== 0 && A.shelfById && !A.shelfById(r.id)) return;
+      if (!A.shelfById || !A.shelfById(r.id)) return;
       plan.push({ key: r.id, title: shelfLabel(r.id), blurb: SHELF_BLURB[r.id] || '', lazy: function () { return shelfBooks(r.id, 60); }, more: '#/shelf/' + encodeURIComponent(r.id), strict: true });
     });
 
@@ -996,6 +995,7 @@
        stays on screen. */
     var busy = false;
     function maybeMore() {
+      if (!rows.isConnected) { window.removeEventListener('scroll', maybeMore); return; }
       if (busy || exhausted) return;
       var near = window.scrollY + window.innerHeight > document.body.scrollHeight - 1400;
       if (!near) return;
@@ -1006,47 +1006,86 @@
     window.addEventListener('scroll', maybeMore, { passive: true });
     setTimeout(maybeMore, 800);
 
-    plan.forEach(function (item) {
-      var shell = U.rowShell(item.title, { more: item.more, blurb: item.blurb });
-      rows.appendChild(shell.sec);
-      if (item.books && item.books.length) { U.fillRow(shell.scroller, balanced(item.books, { want: 18, tally: pageAuthors, personal: item.personal }), { strict: item.strict }); return; }
-      shell.scroller.appendChild(U.skeletonRow(8));
-      var load = item.lazy || function () { return Promise.resolve([]); };
-      var io = null;
-      function run() {
-        if (shell.scroller.getAttribute('data-loaded')) return;
-        shell.scroller.setAttribute('data-loaded', '1');
-        load().then(function (books) {
+    loadHome().then(function (feed) {
+      if (!rows.isConnected) return;
+      var curated = (feed.rows || []).filter(function (r) {
+        return r && r.id !== 'curated-legends' && r.items && r.items.length && (r.curated || String(r.id).indexOf('curated-') === 0);
+      }).map(function (r) {
+        return { key: r.id, title: I.getLang() === 'ar' ? (r.ar || r.en) : (r.en || r.ar),
+          blurb: I.getLang() === 'ar' ? SHELF_BLURB[r.id] || '' : '', curated: true,
+          lazy: function () { return curatedBooks(r.items); }, more: '#/shelf/' + encodeURIComponent(r.id) };
+      });
+      plan.slice(0, curatedAt).concat(curated, plan.slice(curatedAt)).forEach(function (item) {
+        var shell = U.rowShell(item.title, { more: item.more, blurb: item.blurb });
+        shell.sec.dataset.rowId = item.key;
+        rows.insertBefore(shell.sec, sentinel);
+        function paint(books) {
+          if (!shell.sec.isConnected) return;
           if (!books || !books.length) { shell.sec.remove(); return; }
-          U.fillRow(shell.scroller, balanced(books, { want: 18, tally: pageAuthors, personal: item.personal }), { strict: item.strict });
-        }).catch(function () { shell.sec.remove(); });
-      }
-      if (typeof window.IntersectionObserver === 'function') {
-        io = new window.IntersectionObserver(function (en) {
-          if (en[0].isIntersecting) { io.disconnect(); run(); }
-        }, { rootMargin: '400px' });
-        io.observe(shell.sec);
-      } else run();
+          U.fillRow(shell.scroller, item.curated ? books : balanced(books, { want: 18, tally: pageAuthors, personal: item.personal }),
+            { strict: item.strict, preserve: item.curated });
+        }
+        if (item.books && item.books.length) { paint(item.books); return; }
+        shell.scroller.appendChild(U.skeletonRow(6));
+        function run() {
+          if (!shell.sec.isConnected || shell.scroller.dataset.loaded) return;
+          shell.scroller.dataset.loaded = '1';
+          (item.lazy ? item.lazy() : Promise.resolve([])).then(paint).catch(function () { shell.sec.remove(); });
+        }
+        if (typeof IntersectionObserver === 'function') {
+          var io = new IntersectionObserver(function (en) {
+            if (en[0].isIntersecting) { io.disconnect(); run(); }
+          }, { rootMargin: '400px' });
+          io.observe(shell.sec);
+        } else run();
+      });
     });
     rows.appendChild(sentinel);
   }
 
-  /* الأساطير: the hand-curated famous-works row, straight from overrides.json. */
+  function curatedBooks(items) {
+    /* Only visible rows resolve their own titles; keep the feed's order. */
+    return Promise.all(triples(items).map(function (thin) {
+      if (thin.cover || thin.blank) return Promise.resolve(thin);
+      return A.resolveBook(thin.id).catch(function () { return null; });
+    })).then(function (books) { return books.filter(function (b) { return b && !b.hidden; }); });
+  }
+
   var legendsCache = null;
   function loadLegends() {
-    if (legendsCache) return Promise.resolve(legendsCache);
-    return fetch('overrides.json', { cache: 'no-cache' })
-      .then(function (r) { return r.json(); })
-      .then(function (o) {
-        var ids = (o && o.legends) || [];
-        return Promise.all(ids.slice(0, 24).map(function (id) { return A.resolveBook(id).catch(function () { return null; }); }));
-      })
-      .then(function (list) {
-        legendsCache = (list || []).filter(function (b) { return b && !b.hidden; });
-        return legendsCache;
-      })
-      .catch(function () { return []; });
+    if (legendsCache) return legendsCache;
+    legendsCache = loadHome().then(function (feed) {
+      var row = (feed.rows || []).find(function (r) { return r.id === 'curated-legends'; });
+      if (row && row.items && row.items.length) return curatedBooks(row.items);
+      return fetch('overrides.json', { cache: 'no-cache' }).then(function (r) { return r.json(); })
+        .then(function (o) { return curatedBooks((o.legends || []).slice(0, 24).map(function (id) { return ['', '', id]; })); });
+    }).catch(function () { return []; });
+    return legendsCache;
   }
+
+  function renderCuratedShelf(main, id) {
+    var loading = el('p', 'nf-note', s('searching'));
+    main.replaceChildren(loading);
+    loadHome().then(function (feed) {
+      if (!loading.isConnected) return;
+      var row = (feed.rows || []).find(function (r) { return r.id === id; });
+      if (!row) { loading.textContent = s('noResults'); return; }
+      var page = el('section', 'nf-search');
+      page.appendChild(el('h1', 'results-title', I.getLang() === 'ar' ? (row.ar || row.en) : (row.en || row.ar)));
+      var grid = el('div', 'nf-results');
+      page.appendChild(grid);
+      curatedBooks(row.items).then(function (books) {
+        if (!loading.isConnected) return;
+        books.forEach(function (b) { grid.appendChild(U.nfCard(b)); });
+        main.replaceChildren(page);
+      });
+    });
+  }
+
+  window.RSMnf.isCuratedShelf = function (id) {
+    return String(id || '').indexOf('curated-') === 0 || !!(homeJson && homeJson.rows && homeJson.rows.some(function (r) { return r.id === id && r.curated; }));
+  };
+  window.RSMnf.renderCuratedShelf = renderCuratedShelf;
 
   /* Editor's picks: hand-picked identifiers in overrides.json. */
   function loadPicks() {
@@ -1591,7 +1630,7 @@
     read.innerHTML = '<svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor" stroke="none"/></svg>';
     read.appendChild(document.createTextNode(prog ? s('resume') : s('read')));
     read.addEventListener('click', function () { U.noteOpen(book.id); });
-    actions.appendChild(read);
+    if (readable) actions.appendChild(read);
 
     var listBtn = el('button', 'nf-btn is-ghost' + (U.inList(book.id) ? ' is-on' : ''));
     listBtn.type = 'button';
@@ -1626,7 +1665,6 @@
     src.href = book.details || ('https://archive.org/details/' + encodeURIComponent(book.ident || book.id));
     src.target = '_blank';
     src.rel = 'noopener';
-    src.appendChild(document.createTextNode(' · ' + s('archive')));
     copy.appendChild(src);
 
     var desc = el('p', 'nf-title-desc is-loading', s('searching'));
@@ -2235,6 +2273,7 @@
       if (hash.indexOf('#/mylist') === 0) { window.RSMnf.renderCollection(main, 'list'); return true; }
       if (hash.indexOf('#/history') === 0) { window.RSMnf.renderCollection(main, 'history'); return true; }
       if (route.view === 'home') { window.RSMnf.renderHome(main); return true; }
+      if (route.view === 'shelf' && (window.RSMnf.isCuratedShelf(route.id) || !A.shelfById(route.id))) { window.RSMnf.renderCuratedShelf(main, route.id); return true; }
       if (route.view === 'search') { window.RSMnf.renderSearch(main, route.q); return true; }
       if (route.view === 'book') {
         var id = String(route.id || '');
