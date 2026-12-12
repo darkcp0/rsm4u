@@ -445,6 +445,12 @@
   /* One concrete line per shelf, so a row reads like a collection and not a
      database dump. */
   var SHELF_BLURB = {
+    'curated-world': 'كلاسيكيات عالمية مترجمة، من دوستويفسكي إلى همنغواي.',
+    'curated-arabic': 'أعمدة الرواية العربية في القرن العشرين.',
+    'curated-nobel': 'أعمال نال أصحابها نوبل في الأدب.',
+    'curated-booker': 'روايات نالت جائزة بوكر.',
+    'curated-film': 'حكايات قُرئت أولاً ثم شوهدت على الشاشة.',
+    'morocco-law': 'نصوص قانونية مغربية للقراءة والبحث.',
     novels: 'روايات عربية وعالمية كاملة، من كلاسيكيات نجيب محفوظ إلى سلاسل الجيب.',
     comics: 'مانجا وكوميكس وروايات مصورة، تُقرأ عموديًا أو صفحة بصفحة.',
     stories: 'قصص قصيرة ومجموعات تكفي لجلسة واحدة.',
@@ -461,6 +467,14 @@
   };
 
   var ROWS = [
+    /* The pipeline's curated rows lead. Each one is read from data/home.json,
+       so the catalogue owns the list and the site only paints it. */
+    { id: 'curated-world', ar: 'أشهر الروايات العالمية', en: 'World-famous novels' },
+    { id: 'curated-arabic', ar: 'روائع الأدب العربي', en: 'Arabic classics' },
+    { id: 'curated-nobel', ar: 'جوائز نوبل', en: 'Nobel laureates' },
+    { id: 'curated-booker', ar: 'جوائز بوكر', en: 'Booker winners' },
+    { id: 'curated-film', ar: 'روايات تحولت إلى أفلام', en: 'Books on screen' },
+    { id: 'morocco-law', ar: 'القانون المغربي', en: 'Moroccan law' },
     { id: 'novels', ar: 'روايات لا تُنسى', en: 'Novels' },
     { id: 'comics', ar: 'مانجا وكوميكس', en: 'Manga & comics' },
     { id: 'stories', ar: 'قصص قصيرة', en: 'Short stories' },
@@ -757,13 +771,6 @@
     }
 
     plan.push({ key: 'legends', title: s('legends'), lazy: loadLegends, strict: true });
-    CURATED.forEach(function (cd) {
-      plan.push({
-        key: cd.key, title: cd.title, blurb: cd.blurb, strict: true,
-        lazy: function () { return curatedBooks(cd); },
-        more: '#/search?q=' + encodeURIComponent(cd.queries[0])
-      });
-    });
     plan.push({ key: 'popular', title: s('popular'), books: triples(manifest.popular), eager: true, more: '#/search', strict: true });
     plan.push({ key: 'newest', title: s('newest'), books: triples(manifest.newest), eager: true, more: '#/browse', strict: true });
     plan.push({ key: 'picks', title: s('picks'), lazy: loadPicks, strict: true });
@@ -840,37 +847,6 @@
       } else run();
     });
     rows.appendChild(sentinel);
-  }
-
-  /* Curated homepage rows: recognisable works, built from author and title
-     queries against the catalogue until the curated lists land. A row that
-     cannot fill itself is dropped by markSparse, never shown half-empty. */
-  var CURATED = [
-    { key: 'world-novels', title: 'أشهر الروايات العالمية', blurb: 'كلاسيكيات عالمية مترجمة، من دوستويفسكي إلى همنغواي.',
-      queries: ['دوستويفسكي', 'تولستوي', 'فيكتور هوغو', 'تشارلز ديكنز', 'جين أوستن', 'همنغواي', 'كافكا', 'أورويل', 'موباسان', 'ستاندال', 'رواية عالمية', 'روايات مترجمة', 'الأدب الروسي', 'كلاسيكيات'] },
-    { key: 'arab-classics', title: 'روائع الأدب العربي', blurb: 'أعمدة الرواية العربية في القرن العشرين.',
-      queries: ['نجيب محفوظ', 'طه حسين', 'توفيق الحكيم', 'غسان كنفاني', 'يوسف إدريس', 'إحسان عبد القدوس', 'جبران خليل جبران', 'عباس العقاد', 'مي زيادة', 'يحيى حقي', 'مؤسسة هنداوي', 'دار الشروق', 'رواية عربية', 'الأدب العربي'] },
-    { key: 'nobel', title: 'جوائز نوبل', blurb: 'أعمال نال أصحابها نوبل في الأدب.',
-      queries: ['نجيب محفوظ', 'أورهان باموك', 'غابرييل غارسيا ماركيز', 'ألبرت كامو', 'رابندرانات طاغور', 'همنغواي', 'سارتر', 'كازانتزاكيس', 'برتراند راسل', 'توماس مان', 'نوبل', 'جائزة نوبل'] },
-    { key: 'on-screen', title: 'روايات تحولت إلى أفلام', blurb: 'حكايات قُرئت أولاً ثم شوهدت على الشاشة.',
-      queries: ['الأب الروحي', '1984', 'الحب في زمن الكوليرا', 'الغريب', 'الأمير الصغير', 'أحدب نوتردام', 'البؤساء', 'ديفيد كوبرفيلد', 'أنا كارنينا', 'الجريمة والعقاب', 'فيلم', 'سينما'] }
-  ];
-
-  function curatedBooks(def) {
-    if (!A.doSearch) return Promise.resolve([]);
-    return Promise.all(def.queries.map(function (q) {
-      return A.doSearch(q).catch(function () { return []; });
-    })).then(function (lists) {
-      var out = [], seen = {};
-      lists.forEach(function (l) {
-        (l || []).forEach(function (b) {
-          if (!b || !b.id || seen[b.id] || b.hidden) return;
-          seen[b.id] = 1;
-          out.push(b);
-        });
-      });
-      return out.slice(0, 18);
-    });
   }
 
   /* الأساطير: the hand-curated famous-works row, straight from overrides.json. */
