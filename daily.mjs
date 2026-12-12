@@ -1,0 +1,232 @@
+#!/usr/bin/env node
+/* RSM4U catalogue builder — Arabic library.
+   Source: Internet Archive, Arabic texts (language:ara), public items only
+   (lending/print-disabled collections excluded). Each item has scanned page
+   images the site can show in the reader, page by page.
+   No API key. No per-item metadata call: the reader asks for the page count.
+
+   Usage: node daily.mjs [--root .] [--target 2000] [--new 60]
+*/
+import { readFile, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+
+const args = process.argv.slice(2);
+const argOf = (name, dflt) => {
+  const i = args.indexOf('--' + name);
+  return i >= 0 && args[i + 1] ? args[i + 1] : dflt;
+};
+const ROOT = path.resolve(argOf('root', '.'));
+const TARGET = Number(argOf('target', '2000'));
+const NEW_PER_RUN = Number(argOf('new', '60'));
+const BOOKS_PATH = path.join(ROOT, 'books.json');
+const META_PATH = path.join(ROOT, 'meta.json');
+
+const UA = 'RSM4U-catalogue-builder/1.0 (+https://darkcp0.github.io/rsm4u/)';
+const IA = 'https://archive.org';
+const log = (...a) => console.log('[rsm4u]', ...a);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function getJson(url, tries = 4) {
+  for (let i = 0; i < tries; i++) {
+    try {
+      const res = await fetch(url, { headers: { 'user-agent': UA }, redirect: 'follow' });
+      if (res.status === 429 || res.status >= 500) throw new Error('HTTP ' + res.status);
+      if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + url);
+      return await res.json();
+    } catch (e) {
+      if (i === tries - 1) throw e;
+      await sleep(500 * (i + 1));
+    }
+  }
+}
+
+const clean = (s, n = 220) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
+const arabic = /[\u0600-\u06FF]/;
+
+/* ---------- categories ---------- */
+const CATS = [
+  ['kids', /(طفل|أطفال|اطفال|حكايات|حكاية|ناشئة|ناشئ|مدرسة|مدرسي|قصص مصورة|تلوين|children|juvenile)/i],
+  ['novels', /(رواية|روايات|novel)/i],
+  ['stories', /(قصة|قصص|حكايات|مقامات|story|stories)/i],
+  ['religion', /(إسلام|اسلام|قرآن|قران|تفسير|حديث|فقه|سيرة|دين|ديني|صلاة|توحيد|فتوى|عقيدة|أذكار|islam|quran|religion)/i],
+  ['history', /(تاريخ|حضارة|دولة|خلافة|مماليك|عثماني|history)/i],
+  ['poetry', /(شعر|ديوان|قصيدة|قصائد|poetry|poems)/i],
+  ['literature', /(أدب|ادب|أدبية|نثر|بلاغة|نقد|literature)/i],
+  ['philosophy', /(فلسفة|فلسفي|فكر|منطق|تصوف|philosophy)/i],
+  ['selfdev', /(تنمية|تطوير الذات|النجاح|السعادة|عادة|عادات|تحفيز|self.?help)/i],
+  ['medicine', /(طب|طبي|صحة|مرض|أمراض|دواء|تشريح|medicine|health|medical)/i],
+  ['science', /(علوم|علمي|فيزياء|كيمياء|رياضيات|فلك|أحياء|science|physics|math)/i],
+  ['language', /(لغة|نحو|صرف|معجم|قاموس|إملاء|بلاغة|dictionary|grammar)/i],
+  ['economy', /(اقتصاد|مالية|تجارة|أعمال|business|economy)/i],
+  ['politics', /(سياسة|سياسي|حكم|دستور|politics)/i],
+  ['cooking', /(طبخ|طعام|مطبخ|حلويات|cooking)/i],
+  ['travel', /(رحلات|سفر|جغرافيا|travel)/i],
+];
+function catsFor(hay) {
+  const out = [];
+  for (const [id, re] of CATS) if (re.test(hay) && !out.includes(id)) out.push(id);
+  return out;
+}
+
+/* ---------- Internet Archive search ---------- */
+const BASE_Q = 'language:ara AND mediatype:texts AND -collection:inlibrary AND -collection:printdisabled';
+async function iaSearch({ sort = 'downloads desc', rows = 500, page = 1, extra = '' }) {
+  const params = new URLSearchParams();
+  params.set('q', extra ? `${BASE_Q} AND (${extra})` : BASE_Q);
+  params.set('rows', String(rows));
+  params.set('page', String(page));
+  params.set('output', 'json');
+  params.set('sort[]', sort);
+  ['identifier', 'title', 'creator', 'year', 'subject', 'downloads', 'publicdate', 'collection'].forEach((f) => params.append('fl[]', f));
+  const d = await getJson(`${IA}/advancedsearch.php?${params.toString()}`);
+  return (d && d.response && d.response.docs) || [];
+}
+
+function bookFromDoc(doc, today) {
+  const subjectText = Array.isArray(doc.subject) ? doc.subject.join(' ') : String(doc.subject || '');
+  const title = clean(doc.title, 200);
+  const creator = Array.isArray(doc.creator) ? doc.creator[0] : (doc.creator || '');
+  const cats = catsFor(`${title} ${subjectText}`);
+  const added = /^\d{4}-\d{2}-\d{2}/.test(String(doc.publicdate || '')) ? String(doc.publicdate).slice(0, 10) : today;
+  return {
+    id: doc.identifier,
+    src: 'ia',
+    ident: doc.identifier,
+    title,
+    author: clean(creator, 120),
+    year: doc.year || null,
+    ar: arabic.test(title),
+    genres: cats.filter((c) => c !== 'kids'),
+    kids: cats.includes('kids'),
+    cover: `${IA}/download/${doc.identifier}/page/n0.jpg`,
+    page: `${IA}/download/${doc.identifier}/page/n`,
+    meta: `${IA}/metadata/${doc.identifier}`,
+    details: `${IA}/details/${doc.identifier}`,
+    downloads: doc.downloads || 0,
+    added,
+  };
+}
+
+async function main() {
+  let store = { version: 2, generatedAt: '', books: {}, shelves: [] };
+  if (existsSync(BOOKS_PATH)) {
+    try {
+      const prev = JSON.parse(await readFile(BOOKS_PATH, 'utf8'));
+      if (prev && prev.books && prev.version === 2) store = prev;
+    } catch (e) { log('existing books.json unreadable, starting fresh'); }
+  }
+  const today = new Date().toISOString().slice(0, 10);
+  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+
+  const have = new Set(Object.keys(store.books));
+  const docs = [];
+  const pages = Math.max(4, Math.ceil(TARGET / 500) + 4);
+  for (let p = 1; p <= pages; p++) {
+    try {
+      const got = await iaSearch({ sort: 'downloads desc', rows: 500, page: p });
+      docs.push(...got);
+      log('popular page', p, got.length);
+      if (got.length < 500) break;
+    } catch (e) { log('search failed page', p, e.message); }
+  }
+  /* targeted pulls so the fiction and children shelves are real, not leftovers */
+  const FOCUS = [
+    'title:رواية OR title:روايات OR subject:روايات',
+    'subject:"قصص أطفال" OR subject:"أدب الأطفال" OR title:حكايات OR title:"قصص للأطفال"',
+    'title:قصص OR subject:"قصص قصيرة"',
+    'subject:"أدب عربي" OR subject:"الأدب العربي"',
+  ];
+  for (const extra of FOCUS) {
+    try {
+      const got = await iaSearch({ sort: 'downloads desc', rows: 200, page: 1, extra });
+      docs.push(...got);
+      log('focus', extra.slice(0, 30), got.length);
+    } catch (e) { log('focus failed', e.message); }
+  }
+
+  /* fresh Arabic items, for the daily additions */
+  let fresh = [];
+  try {
+    fresh = await iaSearch({ sort: 'publicdate desc', rows: 200, page: 1 });
+    log('fresh', fresh.length);
+  } catch (e) { log('fresh failed', e.message); }
+
+  let added = 0;
+  const addDoc = (doc) => {
+    if (!doc || !doc.identifier || !doc.title) return;
+    if (store.books[doc.identifier]) return;
+    if (added >= TARGET && !have.size) return;
+    const b = bookFromDoc(doc, today);
+    if (!b.ar) return; /* Arabic titles only */
+    store.books[b.id] = b;
+    added++;
+  };
+  docs.forEach(addDoc);
+  fresh.forEach((d) => {
+    if (!store.books[d.identifier] && added < TARGET + NEW_PER_RUN) addDoc(d);
+  });
+  log('books in catalogue', Object.keys(store.books).length, 'added this run', added);
+  try { await writeFile(BOOKS_PATH, JSON.stringify({ ...store, shelves: [] })); } catch (e) {}
+
+  /* shelves */
+  const all = Object.values(store.books);
+  const ids = (list) => list.map((b) => b.id);
+  const byCat = (c) => ids(all.filter((b) => (b.genres || []).includes(c)));
+  const byDownloads = [...all].sort((a, b) => (b.downloads || 0) - (a.downloads || 0));
+
+  const shelves = [];
+  const push = (id, ar, en, list) => {
+    const uniq = [...new Set(list)].filter((x) => store.books[x]);
+    if (uniq.length >= 4) shelves.push({ id, ar, en, ids: uniq });
+  };
+  let newIds = ids(all.filter((b) => b.added >= weekAgo)).sort((a, b) => (store.books[a].added < store.books[b].added ? 1 : -1));
+  if (newIds.length < 20) newIds = ids([...all].sort((a, b) => (a.added < b.added ? 1 : -1)).slice(0, 60));
+
+  push('new', 'أحدث الإضافات', 'New this week', newIds.slice(0, 60));
+  push('novels', 'روايات', 'Novels', byCat('novels'));
+  push('kids', 'كتب وقصص الأطفال', 'Children', ids(all.filter((b) => b.kids)));
+  push('stories', 'قصص', 'Stories', byCat('stories'));
+  push('religion', 'كتب دينية', 'Religion', byCat('religion'));
+  push('history', 'تاريخ وحضارة', 'History', byCat('history'));
+  push('literature', 'أدب', 'Literature', byCat('literature'));
+  push('poetry', 'شعر ودواوين', 'Poetry', byCat('poetry'));
+  push('philosophy', 'فلسفة وفكر', 'Philosophy', byCat('philosophy'));
+  push('selfdev', 'تنمية ذاتية', 'Self-development', byCat('selfdev'));
+  push('medicine', 'طب وصحة', 'Medicine & health', byCat('medicine'));
+  push('science', 'علوم', 'Science', byCat('science'));
+  push('language', 'لغة ومعاجم', 'Language', byCat('language'));
+  push('economy', 'اقتصاد وأعمال', 'Economy & business', byCat('economy'));
+  push('politics', 'سياسة', 'Politics', byCat('politics'));
+  push('cooking', 'طبخ', 'Cooking', byCat('cooking'));
+  push('travel', 'رحلات وجغرافيا', 'Travel', byCat('travel'));
+  push('popular', 'الأكثر قراءة', 'Most read', ids(byDownloads.slice(0, 80)));
+  push('adults', 'للناشئة والكبار', 'For teens & adults', ids(all.filter((b) => !b.kids)));
+
+  /* prune anything no shelf shows, keep the file lean */
+  const used = new Set(shelves.flatMap((s) => s.ids));
+  for (const id of Object.keys(store.books)) if (!used.has(id)) delete store.books[id];
+
+  store.version = 2;
+  store.generatedAt = new Date().toISOString();
+  store.shelves = shelves;
+  store.counts = {
+    books: Object.keys(store.books).length,
+    kids: all.filter((b) => b.kids).length,
+    shelves: shelves.length,
+  };
+
+  const json = JSON.stringify(store);
+  await writeFile(BOOKS_PATH, json);
+  await writeFile(META_PATH, JSON.stringify({
+    lastRun: store.generatedAt,
+    books: store.counts.books,
+    kids: store.counts.kids,
+    shelves: shelves.length,
+    addedThisRun: added,
+    sources: ['Internet Archive — Arabic texts'],
+  }, null, 1));
+  log('wrote', BOOKS_PATH, 'books', store.counts.books, 'bytes', json.length);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

@@ -7,6 +7,9 @@
       'brand.tagline': 'Free books & novels',
       'nav.home': 'Home',
       'nav.browse': 'Browse',
+      'browse.all': 'All',
+      'browse.kids': 'For children',
+      'browse.adults': 'For teens & adults',
       'nav.search': 'Search',
       'search.placeholder': 'Search any book or author',
       'search.label': 'Search books and authors',
@@ -51,8 +54,8 @@
       'avail.free': 'Read free in the browser',
       'avail.borrow': 'Free to borrow on Open Library',
       'avail.info': 'In copyright — details and cover only',
-      'footer.about': 'RSM4U is a free library of public-domain books, with live search across Open Library. Texts come from the Internet Archive (Project Gutenberg collection).',
-      'footer.sources': 'Sources: Internet Archive · Open Library',
+      'footer.about': 'RSM4U is a free library of Arabic books: novels, stories, children books, religion, medicine, history and more, read page by page in the browser. Scans come from the Internet Archive.',
+      'footer.sources': 'Source: Internet Archive',
       'footer.admin': 'Admin',
       'footer.top': 'Back to top',
       'reader.back': 'Back to the book',
@@ -132,6 +135,9 @@
       'brand.tagline': 'كتب وروايات مجانًا',
       'nav.home': 'الرئيسية',
       'nav.browse': 'تصفح',
+      'browse.all': 'الكل',
+      'browse.kids': 'للأطفال',
+      'browse.adults': 'للناشئة والكبار',
       'nav.search': 'بحث',
       'search.placeholder': 'قلب على أي كتاب ولا مؤلف',
       'search.label': 'البحث في الكتب والمؤلفين',
@@ -176,8 +182,8 @@
       'avail.free': 'اقرأه مجانًا فالمتصفح',
       'avail.borrow': 'مجاني للاستعارة على Open Library',
       'avail.info': 'فيه حقوق النشر — الغلاف والتفاصيل فقط',
-      'footer.about': 'RSM4U مكتبة مجانية للكتب اللي فالـ public domain، مع بحث مباشر فـ Open Library. النصوص من Internet Archive (مجموعة مشروع غوتنبرغ).',
-      'footer.sources': 'المصادر: Internet Archive · Open Library',
+      'footer.about': 'RSM4U مكتبة مجانية للكتب العربية: روايات وقصص وكتب أطفال ودين وطب وتاريخ وأكثر، تتقرا صفحة بصفحة فالمتصفح. النسخ المصورة من Internet Archive.',
+      'footer.sources': 'المصدر: Internet Archive',
       'footer.admin': 'الأدمن',
       'footer.top': 'لفوق',
       'reader.back': 'رجوع للكتاب',
@@ -256,7 +262,7 @@
   };
 
   var LANG_KEY = 'rsm4u.lang';
-  var lang = 'en';
+  var lang = 'ar';
 
   function pick(v) {
     return v && String(v).toLowerCase().indexOf('ar') === 0 ? 'ar' : null;
@@ -267,8 +273,8 @@
       var fromUrl = new URLSearchParams(location.search).get('lang');
       var stored = localStorage.getItem(LANG_KEY);
       var nav = (navigator.languages && navigator.languages[0]) || navigator.language || '';
-      return pick(fromUrl) || pick(stored) || pick(nav) || 'en';
-    } catch (e) { return 'en'; }
+      return pick(fromUrl) || pick(stored) || pick(nav) || 'ar';
+    } catch (e) { return 'ar'; }
   }
 
   function t(key, vars) {

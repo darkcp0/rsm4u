@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en" dir="ltr">
+<html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RSM4U — Free books &amp; novels</title>
-<meta name="description" content="RSM4U is a free library of books and novels: read public-domain classics in the browser, search any book live, in English and Arabic.">
+<title>RSM4U — مكتبة كتب وروايات مجانية</title>
+<meta name="description" content="RSM4U مكتبة مجانية للكتب والروايات بالعربية: روايات وقصص وكتب أطفال ودين وطب وتاريخ، تتقرا صفحة بصفحة داخل الموقع.">
 <meta name="theme-color" content="#08090c">
 <meta name="color-scheme" content="dark">
 <meta name="application-name" content="RSM4U">
@@ -24,7 +24,7 @@
       var stored = localStorage.getItem('rsm4u.lang');
       var nav = (navigator.languages && navigator.languages[0]) || navigator.language || '';
       var pick = function (v) { return v && String(v).toLowerCase().indexOf('ar') === 0 ? 'ar' : null; };
-      lang = pick(fromUrl) || pick(stored) || pick(nav) || 'en';
+      lang = pick(fromUrl) || pick(stored) || pick(nav) || 'ar';
     } catch (e) {}
     var el = document.documentElement;
     el.setAttribute('lang', lang);

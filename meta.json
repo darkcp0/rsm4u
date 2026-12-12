@@ -1,11 +1,10 @@
 {
- "lastRun": "2026-12-12T00:27:04.925Z",
- "books": 2290,
- "readable": 2000,
- "shelves": 15,
- "addedThisRun": 1880,
+ "lastRun": "2026-12-12T00:29:09.403Z",
+ "books": 2000,
+ "kids": 293,
+ "shelves": 18,
+ "addedThisRun": 2000,
  "sources": [
-  "Internet Archive (Gutenberg collection)",
-  "Open Library"
+  "Internet Archive — Arabic texts"
  ]
 }

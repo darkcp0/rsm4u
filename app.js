@@ -311,14 +311,19 @@
       grid.innerHTML = '';
       var list = all.filter(function (b) {
         if (filter === 'all') return true;
-        if (filter === 'readable') return isReadable(b);
+        if (filter === 'kids') return !!b.kids;
+        if (filter === 'adults') return !b.kids;
         return (b.genres || []).indexOf(filter) >= 0;
       }).sort(function (a, b) { return String(a.title).localeCompare(String(b.title)); });
       list.slice(0, 400).forEach(function (b) { grid.appendChild(card(b)); });
       if (!list.length) grid.appendChild(el('p', 'state', t('search.none')));
     }
 
-    var filters = [{ id: 'all', label: I.getLang() === 'ar' ? 'الكل' : 'All' }, { id: 'readable', label: t('badge.read') }];
+    var filters = [
+      { id: 'all', label: t('browse.all') },
+      { id: 'kids', label: t('browse.kids') },
+      { id: 'adults', label: t('browse.adults') }
+    ];
     Object.keys(GENRE_LABELS).forEach(function (g) { filters.push({ id: g, label: genreLabel(g) }); });
     chips.innerHTML = '';
     filters.forEach(function (f) {
@@ -457,7 +462,8 @@
     return chain.then(function (text) {
       if (text && text.length > 40) return text;
       var q = encodeURIComponent((b.title || '').replace(/\s*[;:].*$/, '') + ' ' + (b.author || ''));
-      return fetch(WIKI + '?action=query&format=json&origin=*&prop=extracts&exintro=1&explaintext=1&redirects=1&generator=search&gsrsearch=' + q + '&gsrlimit=1', { cache: 'force-cache' })
+      var host = /[\u0600-\u06FF]/.test(b.title || '') ? 'https://ar.wikipedia.org/w/api.php' : WIKI;
+      return fetch(host + '?action=query&format=json&origin=*&prop=extracts&exintro=1&explaintext=1&redirects=1&generator=search&gsrsearch=' + q + '&gsrlimit=1', { cache: 'force-cache' })
         .then(function (r) { return r.json(); })
         .then(function (d) {
           var pages = d && d.query && d.query.pages;
