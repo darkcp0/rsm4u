@@ -113,7 +113,7 @@
 </div>
 
 <div class="stage" id="stage">
-  <div class="msg" id="msg"><div class="spinner"></div><span id="msg-text">كنفتح الكتاب…</span></div>
+  <div class="msg" id="msg"><div class="spinner"></div><span id="msg-text">جارٍ فتح الكتاب…</span></div>
 </div>
 
 <div class="pager" id="pager" hidden>
@@ -319,7 +319,7 @@
     mode = 'embed';
     var ident = (book && book.ident) || id;
     var line = I.getLang() === 'ar'
-      ? 'هاد الكتاب ما عندوش صفحات مصورة فالنسخة الحرة ديالو.'
+      ? 'هذا الكتاب لا يحتوي على صفحات مصورة في نسخته الحرة.'
       : 'This free copy has no page scans we can show here.';
     fail('<p>' + line + '</p><p><a href="https://archive.org/details/' + encodeURIComponent(ident) +
       '" target="_blank" rel="noopener">' + t('reader.iaPage') + '</a></p>');
@@ -401,7 +401,7 @@
           if (known > 1) {
             total = known;
             show(start);
-            if (start > 0) resumeNote('واصلنا من صفحة ' + (start + 1) + ' / ' + total, function () { show(0); });
+            if (start > 0) resumeNote('متابعة من صفحة ' + (start + 1) + ' / ' + total, function () { show(0); });
             if (want === 'vertical') openVertical();
             return;
           }
@@ -413,7 +413,7 @@
             rememberPages(b.id || b.ident, total);
             updatePager();
             if (want === 'vertical') openVertical();
-            else if (start > 0) resumeNote('واصلنا من صفحة ' + (start + 1) + ' / ' + total, function () { show(0); });
+            else if (start > 0) resumeNote('متابعة من صفحة ' + (start + 1) + ' / ' + total, function () { show(0); });
           }).catch(function () {
             if (!fellBack) { fellBack = true; openText(); }
           });
@@ -715,7 +715,7 @@
     mode = 'pdf';
     pager.hidden = false;
     document.getElementById('fontctl').hidden = true;
-    stage.innerHTML = '<div class="msg"><div class="spinner"></div><span>كنحمل PDF…</span></div>';
+    stage.innerHTML = '<div class="msg"><div class="spinner"></div><span>جارٍ تحميل PDF…</span></div>';
     loadScript('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js').then(function () {
       window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
       return window.pdfjsLib.getDocument({ url: url, withCredentials: false }).promise;
@@ -747,12 +747,12 @@
       var start = saved && saved.mode === 'pdf' ? resumeIndex(saved) : 0;
       draw(start);
       window.__pdfDraw = draw;
-      if (start > 0) resumeNote('واصلنا من صفحة ' + (start + 1), function () { draw(0); });
+      if (start > 0) resumeNote('متابعة من صفحة ' + (start + 1), function () { draw(0); });
     }).catch(function () {
       /* A PDF that will not parse is not the end of the book: the page images
          are still there, so fall back to them. */
       if (typeof onFail === 'function') { onFail(); return; }
-      fail('<p>ما قدرناش نحلو PDF فالمتصفح.</p><p><a href="' + url + '" target="_blank" rel="noopener">فتح الملف</a></p>');
+      fail('<p>تعذر فتح ملف PDF في المتصفح.</p><p><a href="' + url + '" target="_blank" rel="noopener">فتح الملف</a></p>');
     });
   }
 
@@ -771,7 +771,7 @@
     a.href = url;
     a.target = '_blank';
     a.rel = 'noopener';
-    a.textContent = 'فتح PDF فالعارض · تحميل';
+    a.textContent = 'فتح PDF في العارض · تنزيل';
     bar.appendChild(a);
     stage.appendChild(bar);
     var em = document.createElement('embed');
@@ -813,7 +813,7 @@
       document.getElementById('prev').onclick = function () { rendition.prev(); };
     }).catch(function () {
       if (typeof onFail === 'function') { onFail(); return; }
-      fail('<p>ما قدرناش نحلو EPUB.</p><p><a href="' + url + '" download>تحميل الملف</a></p>');
+      fail('<p>تعذر فتح ملف EPUB.</p><p><a href="' + url + '" download>تنزيل الملف</a></p>');
     });
   }
 
@@ -924,7 +924,7 @@
     if (at >= 0) p.list.splice(at, 1);
     else p.list.unshift({ id: b.id || id, title: cleanTitle(b.title) || '', author: cleanTitle(b.author || '') || '', cover: coverOf(b), ts: Date.now() });
     writeJson('rsm4u.profile.v1', p);
-    document.getElementById('listbtn').textContent = at >= 0 ? '+ قائمتي' : '✓ فالقائمة';
+    document.getElementById('listbtn').textContent = at >= 0 ? '+ قائمتي' : '✓ في القائمة';
   });
 
   document.getElementById('next').addEventListener('click', function () { show(page + 1); });

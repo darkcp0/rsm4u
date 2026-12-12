@@ -16,24 +16,24 @@
   /* ---------- text ---------- */
   var STR = {
     ar: {
-      featured: 'مختار اليوم', read: 'اقرأ الآن', resume: 'كمل القراءة', mylist: 'أضف لقائمتي',
-      inlist: 'فالقائمة', details: 'تفاصيل', more: 'عرض الكل', continueRow: 'كمل القراءة',
+      featured: 'مختار اليوم', read: 'اقرأ الآن', resume: 'متابعة القراءة', mylist: 'أضف لقائمتي',
+      inlist: 'في القائمة', details: 'تفاصيل', more: 'عرض الكل', continueRow: 'متابعة القراءة',
       newest: 'أضيف حديثاً', popular: 'الأكثر قراءة', trending: 'رائج عندك', picks: 'اختيارات المحرر', legends: 'الأساطير',
-      yourList: 'قائمتي', searchTitle: 'بحث', searchPlaceholder: 'قلب على كتاب، رواية، مانجا…',
+      yourList: 'قائمتي', searchTitle: 'بحث', searchPlaceholder: 'ابحث عن كتاب أو رواية أو مانجا…',
       all: 'الكل', cat: 'القسم', lang: 'اللغة', status: 'الحالة', author: 'المؤلف',
       arabic: 'عربي', english: 'إنجليزي', free: 'متاح للقراءة', metaOnly: 'بطاقة فقط',
-      results: 'نتيجة', noResults: 'ما لقينا والو. جرب كلمة أخرى.', searching: 'كنقلب…',
+      results: 'نتيجة', noResults: 'لا توجد نتائج. جرّب كلمة أخرى.', searching: 'جارٍ البحث…',
       pages: 'صفحة', pagesUnknown: 'عدد الصفحات غير معروف', noRating: 'بلا تقييم', rating: 'تقييم',
-      started: 'بديتي', continueFrom: 'واصل من صفحة', fromStart: 'من البداية',
+      started: 'بديتي', continueFrom: 'متابعة من صفحة', fromStart: 'من البداية',
       volumes: 'المجلدات والفصول', singleVolume: 'نسخة واحدة', series: 'سلسلة', volume: 'مجلد', issue: 'عدد',
       chaptersNote: 'هاد الكتاب ما فيهش فصول مسجلة فالأرشيف، كنعرضو النسخة كاملة.',
       sameAuthor: 'كتب أخرى للمؤلف', similar: 'كتب مشابهة', archive: 'صفحة الأرشيف',
-      share: 'شارك', copied: 'تنسخ الرابط', profile: 'الحساب', name: 'الاسم',
+      share: 'شارك', copied: 'نُسخ الرابط', profile: 'الحساب', name: 'الاسم',
       save: 'حفظ', list: 'قائمتي', history: 'سجل القراءة', stats: 'إحصائياتك',
-      noList: 'قائمتي خاوية. زيد كتب من الغلاف أو من صفحة الكتاب.', noHistory: 'مازال ما قريتي حتى كتاب.',
-      pagesRead: 'صفحة مقروءة', booksStarted: 'كتاب بديتيه', booksDone: 'كتاب كملتيه', streak: 'أيام متتالية',
-      remove: 'حذف', open: 'حل', offline: 'الموقع كيخدم حتى بلا إنترنت للكتب المحفوظة',
-      install: 'ثبّت التطبيق', localOnly: 'الحساب محلي فهاد الجهاز. التزامن بين الأجهزة غادي يتزاد من بعد.',
+      noList: 'قائمتي خاوية. أضف كتبًا من الغلاف أو من صفحة الكتاب.', noHistory: 'لم تقرأ أي كتاب بعد.',
+      pagesRead: 'صفحة مقروءة', booksStarted: 'كتاب بدأته', booksDone: 'كتاب أتممته', streak: 'أيام متتالية',
+      remove: 'حذف', open: 'فتح', offline: 'يعمل الموقع دون إنترنت للكتب المحفوظة',
+      install: 'ثبّت التطبيق', localOnly: 'الحساب مفتحي فهاد الجهاز. التزامن بين الأجهزة غادي يتزاد من بعد.',
       progress: 'تقدم', of: 'من', newBadge: 'جديد', readBadge: 'متاح'
     },
     en: {
@@ -1192,7 +1192,7 @@
     var settled = 0;
     function paintDesc(text) {
       desc.classList.remove('is-loading');
-      desc.textContent = plain(text) || (isAr() ? 'ما كاينش وصف مسجل لهاد الكتاب.' : 'No description recorded for this book.');
+      desc.textContent = plain(text) || (isAr() ? 'لا يوجد وصف مسجل لهذا الكتاب.' : 'No description recorded for this book.');
     }
     /* Both lookups run on their own: a slow Wikipedia or a slow archive call
        must not hold the other one hostage. */
@@ -1395,7 +1395,7 @@
     var liveTag = el('span', 'nf-pill is-ok', isAr() ? 'لايف' : 'live');
     liveHead.appendChild(liveTag);
     wrap.appendChild(liveHead);
-    var liveNote = el('p', 'nf-note', isAr() ? 'نتائج من archive.org لكل ما ليس فالفهرس المحلي.' : 'archive.org results for everything outside the local index.');
+    var liveNote = el('p', 'nf-note', isAr() ? 'نتائج من archive.org لكل ما ليس فالفهرس المفتحي.' : 'archive.org results for everything outside the local index.');
     wrap.appendChild(liveNote);
     var liveGrid = el('div', 'nf-results');
     wrap.appendChild(liveGrid);
@@ -1500,7 +1500,7 @@
       st.iaPage = pageNo;
       liveNote.hidden = false;
       liveMore.hidden = true;
-      if (reset) liveGrid.innerHTML = '<p class="nf-note">' + (isAr() ? 'كنقلب فالأرشيف…' : 'Searching the archive…') + '</p>';
+      if (reset) liveGrid.innerHTML = '<p class="nf-note">' + (isAr() ? 'جارٍ البحث في الأرشيف…' : 'Searching the archive…') + '</p>';
       var langQ = st.lang === 'ar' ? ' AND language:ara' : (st.lang === 'en' ? ' AND language:eng' : '');
       var url = 'https://archive.org/advancedsearch.php?q=' + encodeURIComponent('(title:(' + st.q + ') OR creator:(' + st.q + ')) AND mediatype:texts' + langQ) +
         '&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=year&fl[]=downloads&rows=20&page=' + pageNo + '&output=json';
@@ -1514,7 +1514,7 @@
         if (!docs.length && reset) liveGrid.innerHTML = '<p class="nf-note">' + s('noResults') + '</p>';
         liveMore.hidden = docs.length < 20;
       }).catch(function () {
-        if (reset) liveGrid.innerHTML = '<p class="nf-note">' + (isAr() ? 'ما قدرناش نوصلو للأرشيف.' : 'The archive did not answer.') + '</p>';
+        if (reset) liveGrid.innerHTML = '<p class="nf-note">' + (isAr() ? 'تعذر الوصول إلى الأرشيف.' : 'The archive did not answer.') + '</p>';
         liveMore.hidden = true;
       });
     }

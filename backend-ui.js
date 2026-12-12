@@ -69,11 +69,11 @@
         B.auth.signOut();
         wrap.remove();
         paintAuth();
-        toast(t('تسجل الخروج', 'Signed out'));
+        toast(t('تم تسجيل الخروج', 'Signed out'));
       });
       box.appendChild(out);
     } else {
-      box.appendChild(el('p', 'nf-note', t('سجل باش تحفظ قائمتك وتقدمك فالسحابة، وتكتب تعليقات.', 'Sign in to sync My List and your progress, and to comment.')));
+      box.appendChild(el('p', 'nf-note', t('سجّل الدخول لحفظ قائمتك وتقدمك في السحابة، وكتابة التعليقات.', 'Sign in to sync My List and your progress, and to comment.')));
       var f = el('div', 'nf-field');
       f.appendChild(el('label', null, t('البريد الإلكتروني', 'Email')));
       var input = el('input');
@@ -81,18 +81,18 @@
       input.placeholder = 'you@example.com';
       f.appendChild(input);
       box.appendChild(f);
-      var send = el('button', 'nf-btn is-accent', t('صيفط ليا رابط الدخول', 'Email me a sign-in link'));
+      var send = el('button', 'nf-btn is-accent', t('أرسل لي رابط الدخول', 'Email me a sign-in link'));
       send.type = 'button';
       send.style.marginTop = '12px';
       var msg = el('p', 'nf-note');
       send.addEventListener('click', function () {
         var email = (input.value || '').trim();
-        if (!email) { msg.textContent = t('دخل بريد صحيح.', 'Enter a valid email.'); return; }
-        msg.textContent = t('كنصيفط…', 'Sending…');
+        if (!email) { msg.textContent = t('أدخول بريدًا صحيحًا.', 'Enter a valid email.'); return; }
+        msg.textContent = t('جارٍ الإرسال…', 'Sending…');
         B.auth.signInWithMagicLink(email).then(function () {
-          msg.textContent = t('شوف بريدك، صيفطنا ليك رابط الدخول.', 'Check your inbox for the sign-in link.');
+          msg.textContent = t('تحقق من بريدك؛ أرسلنا إليك رابط الدخول.', 'Check your inbox for the sign-in link.');
         }).catch(function (e) {
-          msg.textContent = t('ما قدرناش نصيفطو: ', 'Could not send: ') + (e && e.message ? e.message : 'error');
+          msg.textContent = t('تعذر الإرسال: ', 'Could not send: ') + (e && e.message ? e.message : 'error');
         });
       });
       box.appendChild(send);
@@ -100,24 +100,24 @@
 
       /* email + password (a real account, not a link) */
       var f2 = el('div', 'nf-field');
-      f2.appendChild(el('label', null, t('أو بالباسورد', 'Or with a password')));
+      f2.appendChild(el('label', null, t('أو بكلمة المرور', 'Or with a password')));
       var pw = el('input');
       pw.type = 'password';
       pw.placeholder = '••••••••';
       pw.autocomplete = 'current-password';
       f2.appendChild(pw);
       box.appendChild(f2);
-      var pwBtn = el('button', 'nf-btn is-ghost', t('دخول بالباسورد', 'Sign in with password'));
+      var pwBtn = el('button', 'nf-btn is-ghost', t('الدخول بكلمة المرور', 'Sign in with password'));
       pwBtn.type = 'button';
       pwBtn.style.marginTop = '8px';
       var pwMsg = el('p', 'nf-note');
       pwBtn.addEventListener('click', function () {
         var email = (input.value || '').trim();
-        if (!email || !pw.value) { pwMsg.textContent = t('دخل البريد والباسورد.', 'Enter email and password.'); return; }
-        pwMsg.textContent = t('كنحاول…', 'Signing in…');
+        if (!email || !pw.value) { pwMsg.textContent = t('أدخول البريد وكلمة المرور.', 'Enter email and password.'); return; }
+        pwMsg.textContent = t('جارٍ الدخول…', 'Signing in…');
         (B.auth.signInWithPassword ? B.auth.signInWithPassword(email, pw.value) : Promise.reject(new Error('not supported')))
-          .then(function () { pwMsg.textContent = ''; wrap.remove(); paintAuth(); toast(t('مرحبا بيك', 'Signed in')); })
-          .catch(function (e) { pwMsg.textContent = t('ما قدرناش: ', 'Failed: ') + (e && e.message ? e.message : 'error'); });
+          .then(function () { pwMsg.textContent = ''; wrap.remove(); paintAuth(); toast(t('أهلًا بك', 'Signed in')); })
+          .catch(function (e) { pwMsg.textContent = t('تعذر الدخول: ', 'Failed: ') + (e && e.message ? e.message : 'error'); });
       });
       box.appendChild(pwBtn);
       box.appendChild(pwMsg);
@@ -131,7 +131,7 @@
         });
       });
       box.appendChild(gh);
-      box.appendChild(el('p', 'nf-note', t('بلا حساب، كلشي كيخدم محليًا فهاد الجهاز.', 'Without an account everything still works, locally on this device.')));
+      box.appendChild(el('p', 'nf-note', t('بلا حساب، كلشي كيخدم مفتحيًا فهاد الجهاز.', 'Without an account everything still works, locally on this device.')));
     }
 
     var close = el('button', 'nf-btn is-ghost nf-sheet-close', '✕');
@@ -232,18 +232,18 @@
     if (!signedIn()) {
       btn.disabled = true;
       btn.style.opacity = '.55';
-      out.textContent = t('خاصك تسجل باش تخدم هاد الميزة.', 'Sign in to use this.');
+      out.textContent = t('سجّل الدخول لاستخدام هذه الميزة.', 'Sign in to use this.');
     }
     btn.addEventListener('click', function () {
       btn.disabled = true;
-      out.textContent = t('كنكتب…', 'Writing…');
+      out.textContent = t('جارٍ الكتابة…', 'Writing…');
       B.ai.summary({ title: book.title, author: book.author, excerpt: (book.desc || book.first || '').slice(0, 1200), lang: ar() ? 'ar' : 'en' })
         .then(function (res) {
           btn.disabled = false;
           if (res && res.text) { out.textContent = res.text; out.classList.remove('nf-note'); }
-          else out.textContent = t('ما قدرناش نولدو الملخص: ', 'Could not generate: ') + ((res && (res.message || res.error)) || 'error');
+          else out.textContent = t('تعذر توليد الملخص: ', 'Could not generate: ') + ((res && (res.message || res.error)) || 'error');
         })
-        .catch(function () { btn.disabled = false; out.textContent = t('ما قدرناش نوصلو للخدمة.', 'The service did not answer.'); });
+        .catch(function () { btn.disabled = false; out.textContent = t('تعذر الوصول إلى الخدمة.', 'The service did not answer.'); });
     });
     sec.appendChild(btn);
     sec.appendChild(out);
@@ -269,18 +269,18 @@
     });
     var text = el('input');
     text.type = 'text';
-    text.placeholder = t('رأيك فجملة', 'Your review in a line');
+    text.placeholder = t('رأيك في جملة', 'Your review in a line');
     form.appendChild(text);
-    var save = el('button', 'nf-btn is-accent', t('سجل التقييم', 'Save review'));
+    var save = el('button', 'nf-btn is-accent', t('حفظ التقييم', 'Save review'));
     save.type = 'button';
     save.style.marginTop = '10px';
     save.addEventListener('click', function () {
-      if (!signedIn()) { U.toast(t('خاصك تسجل', 'Sign in first')); return; }
+      if (!signedIn()) { U.toast(t('سجّل الدخول', 'Sign in first')); return; }
       B.reviews.save(book.id, scores, (text.value || '').trim()).then(function () {
-        U.toast(t('تسجل التقييم', 'Review saved'));
+        U.toast(t('تم حفظ التقييم', 'Review saved'));
         text.value = '';
         load();
-      }).catch(function () { U.toast(t('ما قدرناش نسجلو', 'Could not save')); });
+      }).catch(function () { U.toast(t('تعذر الحفظ', 'Could not save')); });
     });
     form.appendChild(save);
     sec.appendChild(form);
@@ -289,7 +289,7 @@
       B.reviews.list(book.id).then(function (rows) {
         var data = (rows && (rows.data || rows)) || [];
         list.innerHTML = '';
-        if (!data.length) { list.appendChild(el('p', 'nf-note', t('مازال ما كاين حتى تقييم.', 'No reviews yet.'))); return; }
+        if (!data.length) { list.appendChild(el('p', 'nf-note', t('لا توجد تقييمات بعد.', 'No reviews yet.'))); return; }
         data.slice(0, 12).forEach(function (r) {
           var row = el('div', 'nf-list-row');
           var g = el('div', 'grow');
@@ -301,7 +301,7 @@
           var vote = el('button', 'nf-mini', '👍 ' + (r.helpful || 0));
           vote.type = 'button';
           vote.addEventListener('click', function () {
-            if (!signedIn()) { U.toast(t('خاصك تسجل', 'Sign in first')); return; }
+            if (!signedIn()) { U.toast(t('سجّل الدخول', 'Sign in first')); return; }
             B.reviews.vote(r.id, true).then(load).catch(function () {});
           });
           row.appendChild(vote);
@@ -320,23 +320,23 @@
     var composer = el('div', 'nf-field');
     var input = el('input');
     input.type = 'text';
-    input.placeholder = signedIn() ? t('كتب تعليق…', 'Write a comment…') : t('سجل باش تعلق', 'Sign in to comment');
+    input.placeholder = signedIn() ? t('اكتب تعليقًا…', 'Write a comment…') : t('سجّل الدخول للتعليق', 'Sign in to comment');
     composer.appendChild(input);
-    var send = el('button', 'nf-btn is-accent', t('صيفط', 'Send'));
+    var send = el('button', 'nf-btn is-accent', t('إرسال', 'Send'));
     send.type = 'button';
     send.style.marginTop = '8px';
     var replyTo = null;
     send.addEventListener('click', function () {
-      if (!signedIn()) { U.toast(t('خاصك تسجل', 'Sign in first')); return; }
+      if (!signedIn()) { U.toast(t('سجّل الدخول', 'Sign in first')); return; }
       var text = (input.value || '').trim();
       if (!text) return;
       var job = replyTo ? B.comments.add(book.id, text, null, replyTo) : B.comments.add(book.id, text, null);
       job.then(function () {
         input.value = '';
         replyTo = null;
-        input.placeholder = t('كتب تعليق…', 'Write a comment…');
+        input.placeholder = t('اكتب تعليقًا…', 'Write a comment…');
         load();
-      }).catch(function (e) { U.toast(t('ما تصيفطش: ', 'Not sent: ') + (e && e.message ? e.message : 'error')); });
+      }).catch(function (e) { U.toast(t('ما تإرسالش: ', 'Not sent: ') + (e && e.message ? e.message : 'error')); });
     });
     composer.appendChild(send);
     sec.appendChild(composer);
@@ -346,7 +346,7 @@
       B.comments.list(book.id, null).then(function (rows) {
         var data = (rows && (rows.data || rows)) || [];
         list.innerHTML = '';
-        if (!data.length) { list.appendChild(el('p', 'nf-note', t('مازال ما كاين حتى تعليق.', 'No comments yet.'))); return; }
+        if (!data.length) { list.appendChild(el('p', 'nf-note', t('لا توجد تعليقات بعد.', 'No comments yet.'))); return; }
         var tops = data.filter(function (c) { return !c.parent_id; });
         tops.slice(0, 20).forEach(function (c) {
           list.appendChild(commentRow(c, data, 0));
