@@ -372,7 +372,9 @@
   /* ---------- hero ---------- */
   function heroCandidates(manifest) {
     var out = [];
-    if (manifest.featured && manifest.featured.id) {
+    /* A hero title has to fit three lines, so an over-long featured title is
+       skipped in favour of the most-read books. */
+    if (manifest.featured && manifest.featured.id && String(manifest.featured.t || '').length < 62) {
       out.push({ id: manifest.featured.id, ident: manifest.featured.id, src: 'ia', title: manifest.featured.t, author: manifest.featured.a || '' });
     }
     triples(manifest.popular).forEach(function (b) {
