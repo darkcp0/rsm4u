@@ -235,8 +235,10 @@
   }
 
   /* ---------- card ---------- */
+  var U = null;
   function nfCard(book, opts) {
     opts = opts || {};
+    if (!U) U = window.RSMnf._util;
     var a = el('a', 'nf-card');
     a.href = '#/book/' + encodeURIComponent(book.id);
     a.setAttribute('data-id', book.id);
@@ -260,7 +262,7 @@
       artBox.appendChild(bar);
     }
     a.appendChild(artBox);
-    a.appendChild(el('div', 'nf-card-title', (I.field ? I.field(book, 'title') : book.title) || ''));
+    a.appendChild(el('div', 'nf-card-title', U.titleOf(book)));
     if (book.author) a.appendChild(el('div', 'nf-card-sub', book.author));
     return a;
   }
@@ -322,7 +324,13 @@
   }
 
   window.RSMnf = window.RSMnf || {};
-  window.RSMnf._util = { el: el, s: s, num: num, plain: plain, toast: toast, coverOf: coverOf, iaMeta: iaMeta, nfCard: nfCard, rowShell: rowShell, fillRow: fillRow, skeletonRow: skeletonRow, progressOf: progressOf, saveProgress: saveProgress, profile: profile, saveProfile: saveProfile, inList: inList, toggleList: toggleList, noteOpen: noteOpen };
+  function titleOf(book) {
+    var raw = (I.field ? I.field(book, 'title') : (book && book.title)) || '';
+    var clean = A && A.cleanTitle ? A.cleanTitle(raw) : raw;
+    return clean || raw;
+  }
+
+  window.RSMnf._util = { el: el, s: s, num: num, plain: plain, titleOf: titleOf, toast: toast, coverOf: coverOf, iaMeta: iaMeta, nfCard: nfCard, rowShell: rowShell, fillRow: fillRow, skeletonRow: skeletonRow, progressOf: progressOf, saveProgress: saveProgress, profile: profile, saveProfile: saveProfile, inList: inList, toggleList: toggleList, noteOpen: noteOpen };
 })();
 
 /* ---------- homepage: hero + rows ---------- */
@@ -480,7 +488,7 @@
       index = (i + cands.length) % cands.length;
       var b = cands[index];
       Array.prototype.forEach.call(dots.children, function (d, k) { d.classList.toggle('is-on', k === index); });
-      h1.textContent = (I.field ? I.field(b, 'title') : b.title) || '';
+      h1.textContent = U.titleOf(b);
       sub.textContent = '';
       meta.innerHTML = '';
       paintActions(b);
@@ -671,7 +679,7 @@
     top.appendChild(artBox);
 
     var copy = el('div', 'nf-pop-copy');
-    copy.appendChild(el('h3', null, (I.field ? I.field(book, 'title') : book.title) || ''));
+    copy.appendChild(el('h3', null, U.titleOf(book)));
     if (book.author) copy.appendChild(el('div', 'nf-card-sub', book.author));
     var meta = el('div', 'nf-pop-meta');
     meta.appendChild(el('span', 'nf-pill', s('searching')));
@@ -919,7 +927,7 @@
     back.style.marginBottom = '16px';
     back.textContent = '→ RSM4U';
     copy.appendChild(back);
-    copy.appendChild(el('h1', null, (I.field ? I.field(book, 'title') : book.title) || ''));
+    copy.appendChild(el('h1', null, U.titleOf(book)));
     var subBits = [];
     if (book.author) subBits.push(book.author);
     if (book.year) subBits.push(String(book.year));
