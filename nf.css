@@ -8,7 +8,7 @@
 /* ---------- hero ---------- */
 .nf-hero {
   position: relative; isolation: isolate;
-  min-height: clamp(320px, 50vh, 520px);
+  min-height: clamp(240px, 36vh, 400px);
   display: flex; align-items: center;
   padding: clamp(16px, 3vw, 36px) var(--gutter) clamp(22px, 3.4vw, 40px);
   overflow: hidden;
@@ -70,7 +70,7 @@ html[data-theme="light"][dir="ltr"] .nf-hero::before {
 .nf-btn.is-ghost { background: rgba(255,255,255,.06); }
 .nf-btn.is-on { background: rgba(242,178,63,.18); border-color: rgba(242,178,63,.55); color: var(--accent); }
 .nf-hero-poster {
-  flex: 0 0 auto; width: clamp(150px, 18.5vw, 252px); aspect-ratio: 2/3; border-radius: 14px; overflow: hidden;
+  flex: 0 0 auto; width: clamp(132px, 15.5vw, 208px); aspect-ratio: 2/3; border-radius: 14px; overflow: hidden;
   box-shadow: 0 26px 60px rgba(0,0,0,.62); border: 1px solid rgba(255,255,255,.14); background: var(--panel);
 }
 .nf-hero-poster img { width: 100%; height: 100%; object-fit: cover; }
@@ -108,7 +108,7 @@ html[data-theme="light"][dir="ltr"] .nf-hero::before {
 
 /* ---------- cards ---------- */
 .nf-card {
-  position: relative; flex: 0 0 auto; width: clamp(112px, 12.4vw, 172px);
+  position: relative; flex: 0 0 auto; width: clamp(104px, 10.6vw, 150px);
   scroll-snap-align: start; text-align: start; transition: transform .18s ease, z-index 0s;
   transform-origin: center bottom;
 }
@@ -417,7 +417,7 @@ html[data-theme="light"] .nf-title-hero::before {
 }
 
 /* ---------- one visual system: focus, rhythm, type ---------- */
-:root { --radius-card: 12px; --radius-panel: 16px; --row-gap: 22px; }
+:root { --radius-card: 12px; --radius-panel: 16px; --row-gap: 18px; }
 .nf-rows > .nf-row + .nf-row { margin-top: var(--row-gap); }
 .nf-row-head h2 { font-size: clamp(15px, 1.15vw, 18px); line-height: 1.2; letter-spacing: -.1px; font-weight: 800; }
 .nf-row-blurb { margin-top: 4px; font-size: 12.5px; line-height: 1.6; color: var(--muted); }
@@ -430,5 +430,5 @@ a:focus-visible, button:focus-visible, [tabindex]:focus-visible, input:focus-vis
 .nf-btn { transition: background .16s ease, border-color .16s ease, color .16s ease, transform .16s ease; }
 .nf-btn:active { transform: translateY(1px); }
 .nf-arrow { transition: opacity .16s ease, background .16s ease, transform .16s ease; }
-.nf-hero-inner { padding-block: clamp(18px, 2.6vw, 34px); }
+.nf-hero-inner { padding-block: clamp(12px, 1.8vw, 24px); }
 .nf-hero h1 { line-height: 1.12; letter-spacing: -.4px; }
