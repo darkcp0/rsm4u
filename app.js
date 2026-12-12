@@ -307,15 +307,30 @@
     chips.appendChild(chipAll);
 
     var grid = el('div', 'grid');
+    var moreBtn = el('button', 'btn btn-ghost btn-small', 'المزيد');
+    moreBtn.type = 'button';
+    moreBtn.style.margin = '22px auto 0';
+    moreBtn.hidden = true;
+    var currentList = [];
+    var shown = 0;
+    function paintMore() {
+      var next = currentList.slice(shown, shown + 90);
+      next.forEach(function (b) { grid.appendChild(card(b)); });
+      shown += next.length;
+      moreBtn.hidden = shown >= currentList.length;
+    }
+    moreBtn.addEventListener('click', paintMore);
     function paint(filter) {
       grid.innerHTML = '';
+      shown = 0;
       var list = all.filter(function (b) {
         if (filter === 'all') return true;
         if (filter === 'kids') return !!b.kids;
         if (filter === 'adults') return !b.kids;
         return (b.genres || []).indexOf(filter) >= 0;
       }).sort(function (a, b) { return String(a.title).localeCompare(String(b.title)); });
-      list.slice(0, 400).forEach(function (b) { grid.appendChild(card(b)); });
+      currentList = list;
+      paintMore();
       if (!list.length) grid.appendChild(el('p', 'state', t('search.none')));
     }
 
@@ -340,6 +355,7 @@
     });
     wrap.appendChild(chips);
     wrap.appendChild(grid);
+    wrap.appendChild(moreBtn);
     paint('all');
     main.appendChild(wrap);
   }
