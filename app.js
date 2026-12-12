@@ -198,26 +198,15 @@
   }
 
   function paintArt(art, b) {
-    var cover = coverFor(b);
-    var done = false;
-    function drawn() {
-      if (done) return;
-      done = true;
-      var old = art.querySelector('img');
-      if (old) old.remove();
-      if (!art.querySelector('.card-fallback')) art.appendChild(fallbackArt(b));
-    }
-    if (b.blank) { drawn(); return; }
-    if (!cover) { drawn(); return; }
-    var img = document.createElement('img');
-    img.loading = 'lazy';
-    img.decoding = 'async';
-    img.alt = '';
-    img.addEventListener('load', function () { done = true; });
-    img.addEventListener('error', function () { drawn(); });
-    img.src = cover;
-    art.appendChild(img);
-    setTimeout(function () { if (!done && (!img.complete || !img.naturalWidth)) drawn(); }, 9000);
+    var cover = b.blank ? '' : b.cover;
+    if (!art.querySelector('.card-fallback')) art.appendChild(fallbackArt(b));
+    if (!cover) return;
+    var img = new Image(); img.alt=''; img.decoding='async';
+    img.onload=function() {
+      var drawn=art.querySelector('.card-fallback');
+      if (drawn && img.naturalWidth >= 42 && img.naturalHeight > img.naturalWidth) drawn.replaceWith(img);
+    };
+    img.src=cover;
   }
 
   function card(b, opts) {
@@ -225,6 +214,7 @@
     var a = el('a', 'card');
     a.href = opts.href || ('#/book/' + encodeURIComponent(b.id));
     var art = el('div', 'card-art');
+    art.appendChild(fallbackArt(b));
     var badge = el('span', 'card-badge');
     if (opts.mine) { badge.textContent = t('badge.mine'); badge.classList.add('is-mine'); }
     else if (isReadable(b)) { badge.textContent = t('badge.read'); }
@@ -392,14 +382,10 @@
       a.href = '#/shelf/' + encodeURIComponent(s.id);
       var arts = el('div', 'shelf-arts');
       (s.sample || []).slice(0, 3).forEach(function (row) {
-        var d = el('div', 'shelf-art');
-        var img = document.createElement('img');
-        img.loading = 'lazy';
-        img.alt = '';
-        img.src = C.coverUrl(row[2]);
-        img.addEventListener('error', function () { img.remove(); d.classList.add('is-empty'); });
-        d.appendChild(img);
-        arts.appendChild(d);
+        var d=el('div','shelf-art');
+        var b={id:row[2],title:row[0],author:row[1],cover:row[3]||''};
+        d.appendChild(fallbackArt(b)); arts.appendChild(d);
+        if (b.cover) observeArt(d,b);
       });
       a.appendChild(arts);
       var meta = el('div', 'shelf-meta');
