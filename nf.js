@@ -273,6 +273,15 @@
     box.setAttribute('data-cover', 'drawn');
   }
 
+  var coverObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      if (!entry.isIntersecting) return;
+      coverObserver.unobserve(entry.target);
+      var start = entry.target._loadArt; delete entry.target._loadArt;
+      if (start && entry.target.isConnected) start();
+    });
+  }, { rootMargin: '96px' }) : null;
+
   function art(book, cls) {
     var box = el('div', cls || 'nf-card-art');
     var id = book.ident || book.id;
@@ -302,7 +311,7 @@
       /* The archive answers a missing cover with a tiny stub, which loads fine
          and would leave an empty box: treat it as a miss and go to page 1. */
       if (!img.naturalWidth || img.naturalWidth < 40) { next(); return; }
-      if (step === 0 && !box.getAttribute('data-blank-checked')) {
+      if (step === 0 && cls === 'nf-title-art' && !box.getAttribute('data-blank-checked')) {
         box.setAttribute('data-blank-checked', '1');
         blankCover(img.src).then(function (isBlank) {
           if (done) return;
@@ -321,15 +330,17 @@
     function next() {
       if (done) return;
       step++;
-      if (step === 1 && book.src !== 'o' && id) { img.src = firstPage(id); return; }
+      if (step === 1 && (!book.src || book.src === 'ia') && id) { img.src = firstPage(id); return; }
       fallback();
     }
-    /* Live archive results are scanned texts by definition, so their first
-       page is a better cover than a "no preview" stub we cannot detect. */
-    if (book.preferPage && id) { step = 1; img.src = firstPage(id); box.appendChild(img); return box; }
-    if (!cover) { next(); box.appendChild(img); return box; }
-    img.src = cover;
-    box.appendChild(img);
+    function start() {
+      box.appendChild(img);
+      if (book.preferPage && id) { step = 1; img.src = firstPage(id); }
+      else if (!cover) next();
+      else img.src = cover;
+    }
+    if (coverObserver && cls === 'nf-card-art') { box._loadArt = start; coverObserver.observe(box); }
+    else start();
     return box;
   }
 
@@ -456,26 +467,11 @@
     opts = opts || {};
     var list = (books || []).filter(function (b) { return b && b.id; });
     if (!list.length) { scroller.innerHTML = ''; scroller.appendChild(el('p', 'nf-note', s('noResults'))); return; }
-    if (!opts.strict) {
-      scroller.innerHTML = '';
-      var frag = document.createDocumentFragment();
-      list.forEach(function (b) { frag.appendChild(nfCard(b, opts)); });
-      scroller.appendChild(frag);
-      markSparse(scroller, list.length, opts.preserve);
-      return;
-    }
-    /* A curated row is only painted once its covers are known to load, so it
-       can never appear with empty boxes. */
-    scroller.innerHTML = '';
-    scroller.appendChild(skeletonRow(6));
-    withCovers(list, 18).then(function (good) {
-      scroller.innerHTML = '';
-      if (!good.length) { var host = scroller.closest('.nf-row'); if (host) host.remove(); return; }
-      var frag = document.createDocumentFragment();
-      good.forEach(function (b) { frag.appendChild(nfCard(b, opts)); });
-      scroller.appendChild(frag);
-      markSparse(scroller, good.length);
-    });
+    scroller.replaceChildren();
+    var frag = document.createDocumentFragment();
+    list.forEach(function (b) { frag.appendChild(nfCard(b, { strict: false })); });
+    scroller.appendChild(frag);
+    markSparse(scroller, list.length, opts.preserve);
   }
 
   window.RSMnf = window.RSMnf || {};
@@ -557,7 +553,7 @@
 
   function triples(list) {
     return (list || []).map(function (r) {
-      if (Array.isArray(r)) return { id: r[2], ident: r[2], src: 'ia', title: r[0], author: r[1] || '' };
+      if (Array.isArray(r)) return { id: r[2], ident: r[2], src: r[5] || 'ia', title: r[0], author: r[1] || '', cover: r[3] || '', blank: r[4] === 'b', _lite: true, _rd: r[6] === 1, playable: String(r[2]).indexOf('ia-audio:') === 0 };
       return r;
     }).filter(function (b) { return b && b.id; });
   }
@@ -672,11 +668,7 @@
           cands.push(b);
         });
         /* each candidate must have a cover that actually shows something */
-        return Promise.all(cands.map(function (b) {
-          return U.coverProbe(b).then(function (url) {
-            return U.blankCover(url).then(function (blank) { return url && !blank ? { b: b, url: url } : null; });
-          }).catch(function () { return null; });
-        })).then(function (rows) {
+        return Promise.resolve(cands.slice(0, 12).filter(function (b) { return b.cover && !b.blank; }).map(function (b) { return {b: b, url: b.cover}; })).then(function (rows) {
           rows.forEach(function (r) {
             if (!r || out.length >= 12) return;
             out.push({ id: r.b.id, ident: r.b.ident || r.b.id, src: r.b.src || 'ia', title: r.b.title || '', author: r.b.author || '', cover: r.url, __suggested: true });
@@ -707,17 +699,17 @@
     var all = [];
     /* The curated famous works lead, so the hero is never an arbitrary upload. */
     if (curated && curated.length) {
-      var pick = curated.filter(heroTitleOk).slice(0, 5);
+      var pick = curated.filter(function (b) { return heroTitleOk(b) && (!A.isReadable || A.isReadable(b)); }).slice(0, 5);
       if (pick.length) return pick;
     }
     if (manifest.featured && manifest.featured.id) {
-      all.push({ id: manifest.featured.id, ident: manifest.featured.id, src: 'ia', title: manifest.featured.t, author: manifest.featured.a || '', genres: manifest.featured.g || [] });
+      all.push({ id: manifest.featured.id, ident: manifest.featured.id, src: 'ia', title: manifest.featured.t, author: manifest.featured.a || '', genres: manifest.featured.g || [], _lite: true, _rd: false });
     }
     all = all.concat(triples(manifest.popular), triples(manifest.newest));
     /* The hero is for novels and literature. A record with no genre is not
        known to be literature, so it only appears when nothing better exists. */
     var fits = function (b, strict) {
-      if (!heroTitleOk(b)) return false;
+      if (!heroTitleOk(b) || (A.isReadable && !A.isReadable(b))) return false;
       if (!strict) return true;
       var g = b.genres || [];
       return g.indexOf('novels') >= 0 || g.indexOf('literature') >= 0 ||
@@ -799,7 +791,7 @@
       read.innerHTML = '<svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor" stroke="none"/></svg>';
       read.appendChild(document.createTextNode(prog ? s('resume') : s('read')));
       read.addEventListener('click', function () { U.noteOpen(book.id); });
-      actions.appendChild(read);
+      if (!A.isReadable || A.isReadable(book)) actions.appendChild(read);
 
       var listBtn = el('button', 'nf-btn is-ghost' + (U.inList(book.id) ? ' is-on' : ''));
       listBtn.type = 'button';
@@ -828,7 +820,7 @@
       sub.textContent = composedBlurb(b);
       meta.innerHTML = '';
       paintActions(b);
-      var cover = U.coverOf(b);
+      var cover = b.blank ? '' : U.coverOf(b);
       /* A measured-blank cover is not requested at all: the poster shows the
          title set as a cover instead. */
       var drawn = poster.querySelector('.nf-hero-drawn');
@@ -859,7 +851,9 @@
 
       /* The blurb and the numbers come from the archive, once per slide. */
       var seq = index;
-      Promise.all([U.iaMeta(b.ident || b.id), A.fetchDescription ? A.fetchDescription(b) : Promise.resolve('')]).then(function (res) {
+      setTimeout(function () {
+      if (seq !== index || !hero.isConnected) return;
+      Promise.all([U.iaMeta(b.ident || b.id), b.desc ? Promise.resolve(b.desc) : A.fetchDescription ? A.fetchDescription(b) : Promise.resolve('')]).then(function (res) {
         if (seq !== index) return;
         var m = res[0], desc = res[1];
         var text = plain(desc || (m && m.desc) || '');
@@ -877,13 +871,14 @@
         var st = el('span', 'nf-pill ' + (A.isReadable && A.isReadable(b) ? 'is-ok' : 'is-off'), A.isReadable && A.isReadable(b) ? s('free') : s('metaOnly'));
         meta.appendChild(st);
       });
+      }, 1200);
     }
 
     function stop() { if (timer) { clearInterval(timer); timer = null; } }
     function start() {
-      if (reduce) return;
+      if (reduce || cands.length < 2) return;
       stop();
-      timer = setInterval(function () { show(index + 1); }, 9000);
+      timer = setInterval(function () { if (hero.isConnected) show(index + 1); else stop(); }, 9000);
     }
     hero.addEventListener('pointerenter', stop);
     hero.addEventListener('pointerleave', start);
@@ -902,8 +897,11 @@
     /* The hero waits for the curated list: famous novels and literature only. */
     var heroMount = el('div');
     main.appendChild(heroMount);
-    loadLegends().then(function (list) { renderHero(manifest, heroMount, list); })
-      .catch(function () { renderHero(manifest, heroMount, null); });
+    loadLegends().then(function (list) {
+      if (list.some(function (b) { return heroTitleOk(b) && (!A.isReadable || A.isReadable(b)); })) return list;
+      var pick = manifest.featured && manifest.featured.id;
+      return pick ? A.resolveBook(pick).then(function (b) { return b ? [b] : list; }) : list;
+    }).then(function (list) { if (heroMount.isConnected) renderHero(manifest, heroMount, list); });
     /* Coming back from a book: put the reader back where they were. */
     if (homeScroll > 0) {
       var restore = homeScroll;
@@ -957,8 +955,15 @@
     plan.push({ key: 'picks', title: s('picks'), lazy: loadPicks, strict: true });
 
     ROWS.forEach(function (r) {
-      if (!A.shelfById || !A.shelfById(r.id)) return;
+      if (r.id === 'medicine' || r.id === 'religion' || !A.shelfById || !A.shelfById(r.id)) return;
       plan.push({ key: r.id, title: shelfLabel(r.id), blurb: SHELF_BLURB[r.id] || '', lazy: function () { return shelfBooks(r.id, 60); }, more: '#/shelf/' + encodeURIComponent(r.id), strict: true });
+    });
+
+    ['medicine', 'religion'].forEach(function (id) {
+      var shelf = A.shelfById(id);
+      if (!shelf) return;
+      plan.push({ key: id, title: shelfLabel(id), blurb: I.getLang() === 'ar' ? SHELF_BLURB[id] : '',
+        more: '#/shelf/' + id, limit: 36, lazy: function () { return A.loadRange(shelf, 0, 54); } });
     });
 
     /* Infinite discovery: each time the reader nears the bottom, one more
@@ -974,15 +979,17 @@
           var books = (shardRows || []).filter(function (b) { return b && b.id && !b.hidden && b.title; })
             .sort(function (x, y) { return (y.downloads || 0) - (x.downloads || 0); })
             .slice(0, 60);
-          return U.withCovers(books, 18).then(function (good) {
-            if (good.length < 8) { appendMore(); return; }
+          var good = books.slice(0, 18);
+          if (!rows.isConnected) return;
+          if (good.length < 8) { appendMore(); return; }
+          {
             var shelf = (good[0].genres && good[0].genres[0]) || '';
             var label = shelf && A.genreLabel ? A.genreLabel(shelf) : s('more');
             var shell = U.rowShell(label + ' · ' + s('more'), { more: shelf ? '#/shelf/' + encodeURIComponent(shelf) : '#/browse' });
             rows.appendChild(shell.sec);
             U.fillRow(shell.scroller, balanced(good, { want: 18, tally: pageAuthors }), {});
             rows.appendChild(sentinel);
-          });
+          }
         }).catch(function () {});
         return;
       }
@@ -1004,7 +1011,7 @@
       setTimeout(function () { busy = false; }, 600);
     }
     window.addEventListener('scroll', maybeMore, { passive: true });
-    setTimeout(maybeMore, 800);
+    /* Infinite discovery waits for the reader to approach the end. */
 
     loadHome().then(function (feed) {
       if (!rows.isConnected) return;
@@ -1013,7 +1020,7 @@
       }).map(function (r) {
         return { key: r.id, title: I.getLang() === 'ar' ? (r.ar || r.en) : (r.en || r.ar),
           blurb: I.getLang() === 'ar' ? SHELF_BLURB[r.id] || '' : '', curated: true,
-          lazy: function () { return curatedBooks(r.items); }, more: '#/shelf/' + encodeURIComponent(r.id) };
+          lazy: function () { return Promise.resolve(triples(r.items)); }, more: '#/shelf/' + encodeURIComponent(r.id) };
       });
       plan.slice(0, curatedAt).concat(curated, plan.slice(curatedAt)).forEach(function (item) {
         var shell = U.rowShell(item.title, { more: item.more, blurb: item.blurb });
@@ -1022,20 +1029,19 @@
         function paint(books) {
           if (!shell.sec.isConnected) return;
           if (!books || !books.length) { shell.sec.remove(); return; }
-          U.fillRow(shell.scroller, item.curated ? books : balanced(books, { want: 18, tally: pageAuthors, personal: item.personal }),
+          U.fillRow(shell.scroller, item.curated ? books : balanced(books, { want: item.limit || 18, tally: pageAuthors, personal: item.personal }),
             { strict: item.strict, preserve: item.curated });
         }
-        if (item.books && item.books.length) { paint(item.books); return; }
         shell.scroller.appendChild(U.skeletonRow(6));
         function run() {
           if (!shell.sec.isConnected || shell.scroller.dataset.loaded) return;
           shell.scroller.dataset.loaded = '1';
-          (item.lazy ? item.lazy() : Promise.resolve([])).then(paint).catch(function () { shell.sec.remove(); });
+          (item.books ? Promise.resolve(item.books) : item.lazy ? item.lazy() : Promise.resolve([])).then(paint).catch(function () { shell.sec.remove(); });
         }
         if (typeof IntersectionObserver === 'function') {
           var io = new IntersectionObserver(function (en) {
             if (en[0].isIntersecting) { io.disconnect(); run(); }
-          }, { rootMargin: '400px' });
+          }, { rootMargin: '160px' });
           io.observe(shell.sec);
         } else run();
       });
@@ -1046,7 +1052,7 @@
   function curatedBooks(items) {
     /* Only visible rows resolve their own titles; keep the feed's order. */
     return Promise.all(triples(items).map(function (thin) {
-      if (thin.cover || thin.blank) return Promise.resolve(thin);
+      if (thin.blank || (thin.cover && thin._rd)) return Promise.resolve(thin);
       return A.resolveBook(thin.id).catch(function () { return null; });
     })).then(function (books) { return books.filter(function (b) { return b && !b.hidden; }); });
   }
