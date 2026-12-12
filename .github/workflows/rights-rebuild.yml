@@ -10,7 +10,7 @@ jobs:
   build:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -18,6 +18,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+      - name: Parse Gutenberg edition credits
+        run: |
+          curl --fail --location --retry 3 --max-time 240 'https://www.gutenberg.org/cache/epub/feeds/rdf-files.tar.bz2' --output /tmp/gutenberg-rdf.tar.bz2
+          python3 scripts/rdf-credits.py /tmp/gutenberg-rdf.tar.bz2 data/rdf-credits.json
+          base64 --decode scripts/author-confirmed.json.gz.b64 | gzip -dc > data/author-confirmed.json
       - name: Rebuild from the existing record set
         run: node daily.mjs --root . --mode incremental --rebuild-only --skip-videos --skip-comics --skip-verify
       - name: Confirm the reader safety gate
