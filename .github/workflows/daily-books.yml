@@ -1,0 +1,36 @@
+name: Daily catalogue
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-catalogue
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Rebuild the catalogue from the Internet Archive and Open Library
+        run: node scripts/daily.mjs --root . --target 2000 --new 60
+      - name: Commit the new catalogue
+        run: |
+          git config user.name "RSM4U catalogue bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add books.json meta.json
+          if git diff --quiet --cached; then
+            echo "No catalogue changes today."
+          else
+            git commit -m "Daily catalogue: $(date -u +%Y-%m-%d)"
+            git push
+          fi
