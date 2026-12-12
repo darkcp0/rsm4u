@@ -410,7 +410,7 @@
     var line = I.getLang() === 'ar'
       ? 'هذا الكتاب لا يحتوي على صفحات مصورة في نسخته الحرة.'
       : 'This free copy has no page scans we can show here.';
-    fail('<p>' + line + '</p><p><a href="https://archive.org/details/' + encodeURIComponent(ident) +
+    fail('<p>' + line + '</p><p><a href="index.html#/book/' + encodeURIComponent(id) + '">' + (I.getLang() === 'ar' ? 'العودة إلى صفحة الكتاب' : 'Back to the book page') + '</a> · <a class="nf-source" href="https://archive.org/details/' + encodeURIComponent(ident) +
       '" target="_blank" rel="noopener">' + t('reader.iaPage') + '</a></p>');
   }
 
@@ -445,7 +445,7 @@
          with no verdict (or a blocked publisher/series) stays metadata-only. */
       var gate = window.RSMrights;
       function rightsBlocked() {
-        fail('<p>' + t('reader.rights') + '</p><p><a href="' +
+        fail('<p>' + t('reader.rights') + '</p><p><a href="index.html#/book/' + encodeURIComponent(id) + '">' + (I.getLang() === 'ar' ? 'العودة إلى صفحة الكتاب' : 'Back to the book page') + '</a> · <a class="nf-source" href="' +
           (b.details || ('https://archive.org/details/' + encodeURIComponent(b.ident || b.id))) +
           '" target="_blank" rel="noopener">' + t('reader.iaPage') + '</a></p>');
       }
@@ -846,7 +846,7 @@
       /* A PDF that will not parse is not the end of the book: the page images
          are still there, so fall back to them. */
       if (typeof onFail === 'function') { onFail(); return; }
-      fail('<p>تعذر فتح ملف PDF في المتصفح.</p><p><a href="' + url + '" target="_blank" rel="noopener">فتح الملف</a></p>');
+      fail('<p>تعذر فتح ملف PDF في المتصفح.</p><p><a href="index.html#/book/' + encodeURIComponent(id) + '">العودة إلى صفحة الكتاب</a> · <a class="nf-source" href="' + url + '" target="_blank" rel="noopener">المصدر</a></p>');
     });
   }
 
