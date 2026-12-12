@@ -47,7 +47,7 @@ self.addEventListener('fetch', function (e) {
   if (same && url.pathname.indexOf('/data/') >= 0) {
     /* Catalogue data is always read from the network: a stale or cached 404
        must never win over the file that is actually deployed. */
-    e.respondWith(fetch(new Request(req.url, { cache: 'no-store', credentials: 'same-origin' })).then(function (r) {
+    e.respondWith(fetch(req).then(function (r) {
       if (r && r.ok) {
         var copy = r.clone();
         caches.open(V).then(function (c) { c.put(req, copy); });
