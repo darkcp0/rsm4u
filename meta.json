@@ -1,11 +1,34 @@
 {
- "lastRun": "2026-12-12T06:59:14.359Z",
- "books": 5700,
- "kids": 365,
- "shelves": 22,
- "addedThisRun": 4000,
+ "lastRun": "2026-12-12T11:34:09.064Z",
+ "mode": "full",
+ "books": 99942,
+ "shelves": 19,
+ "shards": 50,
+ "counts": {
+  "novels": 1273,
+  "stories": 1429,
+  "kids": 2174,
+  "religion": 17393,
+  "history": 5760,
+  "literature": 2553,
+  "poetry": 1776,
+  "philosophy": 1660,
+  "selfdev": 455,
+  "medicine": 2077,
+  "science": 1509,
+  "language": 2119,
+  "economy": 442,
+  "politics": 868,
+  "cooking": 11,
+  "travel": 216,
+  "general": 29589,
+  "comics": 199,
+  "en-all": 28439
+ },
+ "searchIndexBytes": 8273406,
  "videos": 242,
  "sources": [
-  "Internet Archive — Arabic texts"
+  "Internet Archive — Arabic texts",
+  "Project Gutenberg on the Internet Archive"
  ]
 }
