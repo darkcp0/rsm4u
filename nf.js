@@ -2006,7 +2006,7 @@
   function popOf(e) { return typeof e[7] === 'number' ? e[7] : 5; }
 
   function keep(e) {
-    if (e[10] !== 1) return false;
+    if (e[10] !== 1 || (C.shelfFromCode && C.shelfFromCode(e[5]) === 'morocco-law')) return false;
     if (st.status === 'free' && e[3] === 0) return false;
     var audio = String(e[2]).indexOf('ia-audio:') === 0;
     if (audio && (langOf(e) !== 'ar' || e[11] !== 1)) return false;
