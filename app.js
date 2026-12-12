@@ -327,7 +327,7 @@
     for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
     return null;
   }
-  function shelfLabel(s) { return !s ? '' : (I.getLang() === 'ar' ? (s.ar || s.en) : s.en); }
+  function shelfLabel(s) { return !s ? '' : (I.getLang() === 'ar' ? (s.ar || s.en) : (({ 'morocco-law': 'Law', medicine: 'Medicine', literature: 'Literature' })[s.id] || s.en)); }
 
   /* ---------- home ---------- */
   function renderHome(main) {
