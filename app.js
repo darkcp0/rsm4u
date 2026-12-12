@@ -551,7 +551,7 @@
   function doSearch(q) {
     var buckets = C.bucketsFor(q, 4);
     var files = buckets.map(function (b) { return C.qName(b); });
-    files.push('data/q/_top.json');
+    files.push('data/q/top.json');
     var authorFiles = buckets.slice(0, 2).map(function (b) { return 'data/qa/' + b + '.json'; });
     var jobs = files.map(function (f) { return fetchJson(f).catch(function () { return []; }); })
       .concat(authorFiles.map(function (f) { return fetchJson(f).catch(function () { return {}; }); }));
