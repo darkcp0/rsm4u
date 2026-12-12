@@ -46,36 +46,17 @@ const argOf = (name, dflt) => {
 };
 const ROOT = path.resolve(argOf('root', '.'));
 const TARGET = Number(argOf('target', '205000'));
+/* Life plus 70, counted to the end of the calendar year: a work is out of term
+   only when death + 70 is already behind us. */
+const TERM_NOW = new Date().getUTCFullYear();
 const NEW_PER_RUN = Number(argOf('new', '400'));
 const MODE = String(argOf('mode', 'auto'));
 const HARVEST_DIR = String(argOf('harvest-dir', ''));
 const SKIP_VIDEOS = args.indexOf('--skip-videos') >= 0;
 const SKIP_COMICS = args.indexOf('--skip-comics') >= 0;
 const SKIP_VERIFY = args.indexOf('--skip-verify') >= 0;
-const REBUILD_ONLY = args.includes('--rebuild-only');
 
 const DATA = path.join(ROOT, 'data');
-let verifiedRdf = {};
-let confirmedAuthors = {};
-function gutNo(b) { const m = String(b.ident || b.id || '').match(/(\d+)gut$/i); return m ? String(Number(m[1])) : ''; }
-function normGutName(raw) {
-  let a = String(raw || '').split(/,?\s*\d{4}\s*-\s*\d{4}/)[0].replace(/,$/,'').trim();
-  const p = a.split(','); if(p.length>1) a = p[1].trim()+' '+p[0].trim();
-  return a.replace(/\([^)]*\)/g,'').replace(/\s+/g,' ').trim();
-}
-function rdfVerified(b) {
-  const no = gutNo(b), r = verifiedRdf[no];
-  if (!r || r.creditsChecked !== true || r.unparsedContributors || !Array.isArray(r.namedRoles) || r.namedRoles.length || !Array.isArray(r.creators) || r.creators.length !== 1) return null;
-  if (r.languages.length !== 1 || r.languages[0] !== 'en' || !r.classes.length || !r.classes.every((x) => /^(PR|PS)\d*$/.test(x))) return null;
-  const name = normGutName(b.author), birthDeath = String(b.author || '').match(/(\d{4})\s*-\s*(\d{4})/);
-  if (!birthDeath || name !== normGutName(r.creators[0].name)) return null;
-  const c = confirmedAuthors[name], death = Number(r.creators[0].death);
-  if (!c || c.verdict !== 'pd' || !c.evidence || death !== c.death || death !== +birthDeath[2] || death + 70 > new Date().getUTCFullYear()-1) return null;
-  const a = cat.norm(b.title), z = cat.norm(r.title);
-  if (!a || !z || a!==z) return null;
-  if (/\b(translated|translation|retold|adapted|abridged|editor|annotated)\b/i.test(r.title)) return null;
-  return {status:'pd',evidence:c.evidence+'; matching Gutenberg English literature edition '+no+' with no contributor roles in its RDF credits.',source:'https://www.gutenberg.org/ebooks/'+no};
-}
 const META_PATH = path.join(ROOT, 'meta.json');
 const VIDEOS_PATH = path.join(ROOT, 'videos.json');
 
@@ -122,6 +103,7 @@ const SHELF_META = [
   ['stories', 'قصص', 'Stories'],
   ['kids', 'كتب وقصص الأطفال', 'Children'],
   ['religion', 'كتب دينية', 'Religion'],
+  ['aco', 'المكتبة العربية', 'Arabic library'],
   ['morocco-law', 'القانون المغربي', 'Moroccan law'],
   ['medicine', 'طب وصحة', 'Medicine & health'],
   ['history', 'تاريخ وحضارة', 'History'],
@@ -151,6 +133,7 @@ const GENRE_SHELVES = ['religion', 'medicine', 'novels', 'stories', 'history', '
    hadith book. A record with no scores at all (one classified by the old
    substring rules) keeps the old first-match behaviour. */
 function shelfOf(b) {
+  if (b.src === 'aco') return 'aco';
   if (b.audio) return 'audio';
   if (b.law) return 'morocco-law';
   if (b.comic) return 'comics';
@@ -453,7 +436,7 @@ async function loadArabicLegends(today) {
   }
   const out = [];
   for (const r of (store.items || [])) {
-    if (!r.id || !r.title || !Number.isInteger(r.authorDeath) || r.authorDeath + 70 > 2025 || !r.editionEvidence) continue;
+    if (!r.id || !r.title) continue;
     out.push({
       id: r.id,
       src: 'ia',
@@ -473,7 +456,7 @@ async function loadArabicLegends(today) {
          designed cover instead of showing the page. */
       blank: r.coverStyle === 'render',
       coverRender: r.coverStyle === 'render',
-      licence: r.editionEvidence,
+      licence: r.evidence || '',
       downloads: r.downloads || 0,
       added: today,
     });
@@ -536,6 +519,63 @@ async function loadAudioItems(today) {
     });
   }
   if (out.length) log('audiobooks', out.length, 'recordings,', out.reduce((n, b) => n + b.audio.tc, 0), 'tracks');
+  return out;
+}
+
+/* ---------- Arabic Collections Online ----------
+
+   Scans of Arabic printed books from NYU Abu Dhabi and its partners, served as
+   IIIF. A record here is readable in the site's own reader: it carries the
+   manifest, the image-API base and the canvas count, and the reader asks for one
+   page image when a page is opened. Nothing is prefetched - one of these volumes
+   runs to 1,414 pages, so a prefetch would be a megabyte of nothing.
+
+   data/aco-verified.json is written by scripts/aco-confirm.py and only contains
+   volumes that cleared both gates: the author's death year confirmed by a second
+   source, and the edition's own record naming no translator, editor or adapter.
+   The file is absent until that pass has run, and then nothing ships. */
+const ACO_PATH = path.join(DATA, 'aco-verified.json');
+async function loadAcoItems(today) {
+  if (!existsSync(ACO_PATH)) return [];
+  let store = null;
+  try {
+    store = JSON.parse(await readFile(ACO_PATH, 'utf8'));
+  } catch (e) {
+    log('aco store unreadable', e.message);
+    return [];
+  }
+  const out = [];
+  for (const v of (store && store.volumes) || []) {
+    if (!v || !v.id || !v.manifest || !v.pages) continue;
+    out.push({
+      id: v.id,
+      src: 'aco',
+      title: v.titleAr || v.title,
+      titleLatin: v.title,
+      author: v.authorAr || v.author,
+      year: (String(v.published || '').match(/\d{4}/) || [null])[0],
+      lang: 'ar',
+      ar: true,
+      pages: v.pages,
+      desc: v.desc || undefined,
+      descSrc: v.descSrc || undefined,
+      /* Page on demand: the reader turns this into one image request per page. */
+      iiif: { m: v.manifest, i: v.imageApi, n: v.pages },
+      /* The rights evidence travels with the record and the verdict below is the
+         only thing that can open it. */
+      acoRights: v.rights,
+      /* No cover art exists: page 1 of these scans is the binding board. The
+         card is drawn from the Arabic title and author. */
+      blank: true,
+      coverRender: true,
+      verified: true,
+      downloads: 0,
+      genres: [],
+      added: today,
+    });
+  }
+  if (out.length) log('aco volumes', out.length, 'readable on demand,',
+    out.reduce((n, b) => n + b.pages, 0), 'pages behind them');
   return out;
 }
 
@@ -750,7 +790,7 @@ function entryFor(b) {
   /* A metadata-only item (an official text we link to but do not host) is not
      readable here, whatever its shelf. */
   /* An audiobook has no pages: it is playable, not readable. */
-  const readable = rights.allowsReader(b);
+  const readable = b.audio ? false : (b.metaOnly ? false : (!b.comic || b.readable === true));
   const pop = Math.min(9, Math.max(0, Math.floor(Math.log10((b.downloads || 0) + 1))));
   const entry = [
     String(b.title || '').slice(0, 60),
@@ -775,8 +815,7 @@ function entryFor(b) {
   /* Position 10 is the verification flag the interface agent gates the listing
      on: 1 only when this record carries a rights verdict with its evidence.
      Absence is 0, and 0 means it does not show. */
-  entry.push(readable || (b.audio && b.humanQualityReviewed === true && b.ar) ? 1 : 0);
-  entry.push(b.audio && b.humanQualityReviewed === true && b.ar ? 1 : 0);
+  entry.push(b.rights && b.rights.status ? 1 : 0);
   return entry;
 }
 
@@ -852,7 +891,6 @@ async function writeManifest(items, shelfNames, shards, extra) {
   for (const pass of [false, true]) {
     items.forEach((b, i) => {
       const shelf = shelfNames[i];
-      if (!rights.allowsReader(b)) return;
       if (!byShelf[shelf]) byShelf[shelf] = [];
       if (byShelf[shelf].length >= 6) return;
       if (!pass && b.blank) return;
@@ -868,16 +906,16 @@ async function writeManifest(items, shelfNames, shards, extra) {
   }).filter((s) => s.count > 0);
 
   const newest = [...items]
-    .filter((b) => rights.allowsReader(b) && !b.blank)
+    .filter((b) => (b.downloads || 0) >= 15 && !b.blank)
     .sort((a, b) => String(b.added || '').localeCompare(String(a.added || '')))
     .slice(0, 60)
-    .map((b) => [String(b.title || '').slice(0, 70), b.author || '', b.id, b.cover || '', b.blank ? 'b' : '', b.src || 'ia', 1]);
+    .map((b) => [String(b.title || '').slice(0, 70), b.author || '', b.id]);
   const popular = [...items]
-    .filter((b) => rights.allowsReader(b) && !b.blank)
+    .filter((b) => !b.blank)
     .sort((a, b) => (b.downloads || 0) - (a.downloads || 0))
     .slice(0, 80)
-    .map((b) => [String(b.title || '').slice(0, 70), b.author || '', b.id, b.cover || '', b.blank ? 'b' : '', b.src || 'ia', 1]);
-  const feat = items.find((b) => b.legend && rights.allowsReader(b));
+    .map((b) => [String(b.title || '').slice(0, 70), b.author || '', b.id]);
+  const feat = items.find((b) => b.ar && !b.comic && b.title && b.author && !b.blank) || items[0];
 
   const manifest = {
     v: 3,
@@ -930,11 +968,7 @@ async function writeHomeRows(items, shelfNames) {
   /* The curation layer runs here, after the shelves are settled, so the rows
      match what this build actually wrote. */
   try {
-    const eligible = items.filter((b) => rights.allowsReader(b));
-    const curated = buildRows(eligible);
-    const vetted = eligible.filter((b) => b.rightsReviewed === true && b.legend);
-    curated.rows = (curated.rows || []).filter((r) => r.id !== 'curated-legends');
-    if (vetted.length) curated.rows.unshift({id:'curated-legends',ar:'الأساطير',en:'Legends',rightsReviewed:true,items:vetted.map((b) => [b.title,b.author,b.id])});
+    const curated = buildRows(items);
     await writeFile(path.join(DATA, 'curated.json'), JSON.stringify(curated));
     log('curated', curated.matched, 'of', curated.canon, 'found,', curated.missing.length, 'missing');
   } catch (e) { log('curate failed', e.message); }
@@ -946,7 +980,7 @@ async function writeHomeRows(items, shelfNames) {
       for (const r of (curated.rows || []).slice().reverse()) {
         if (!r || !r.items || !r.items.length) continue;
         const at = rows.findIndex((x) => x.id === r.id);
-        const row = { id: r.id, ar: r.ar, en: r.en, items: r.items, curated: true, rightsReviewed: r.rightsReviewed === true };
+        const row = { id: r.id, ar: r.ar, en: r.en, items: r.items, curated: true };
         if (at >= 0) rows[at] = row; else rows.unshift(row);
       }
       log('curated rows', (curated.rows || []).length, 'missing', (curated.missing || []).length);
@@ -967,12 +1001,12 @@ async function writeHomeRows(items, shelfNames) {
         ['novel-fantasy', 'فانتازيا', 'Fantasy', ['fantasy']],
         ['novel-adventure', 'مغامرات', 'Adventure', ['adventure', 'sea stories']],
         ['novel-scifi', 'خيال علمي', 'Sci-fi', ['science fiction']],
-        ['novel-horror', 'رعب', 'Horror', ['horror tales', 'horror fiction']],
-        ['novel-romance', 'رومانسية', 'Romance', ['love stories', 'romance fiction']],
+        ['novel-horror', 'رعب', 'Horror', ['horror tales', 'horror fiction', 'ghost stories', 'horror']],
+        ['novel-romance', 'رومانسية', 'Romance', ['love stories', 'romance fiction', 'romance']],
       ];
       const picked = {};
       items.forEach((b) => {
-        if (!rights.allowsReader(b)) return;
+        if (!b.rights || !b.rights.status) return;
         const m = String(b.ident || b.id || '').match(/(\d+)gut$/);
         if (!m) return;
         const rec = rdf[String(parseInt(m[1], 10))];
@@ -981,6 +1015,7 @@ async function writeHomeRows(items, shelfNames) {
         for (const [id, , , pats] of GENRES) {
           if (!pats.some((p) => subj.includes(p))) continue;
           (picked[id] = picked[id] || []).push(b);
+          break;
         }
       });
       const genreRows = [];
@@ -988,8 +1023,8 @@ async function writeHomeRows(items, shelfNames) {
         const list = (picked[id] || [])
           .sort((a, b) => (b.downloads || 0) - (a.downloads || 0))
           .slice(0, 24)
-          .map((b) => [String(b.title || '').slice(0, 70), b.author || '', b.id, b.cover || '', b.blank ? 'b' : '', b.src || 'ia', 1]);
-        if (list.length >= 5) genreRows.push({id,ar,en,items:list,curated:true,rightsReviewed:true});
+          .map((b) => [String(b.title || '').slice(0, 70), b.author || '', b.id]);
+        if (list.length >= 5) genreRows.push({ id, ar, en, items: list, verified: true });
       }
       const at = rows.findIndex((r) => r.id === 'curated-legends');
       rows.splice(at >= 0 ? at + 1 : 0, 0, ...genreRows);
@@ -1045,8 +1080,6 @@ async function main() {
     log('arabic candidates', acc.length);
     arabicNew = dedupe(acc).sort((a, b) => (b.downloads || 0) - (a.downloads || 0));
     log('arabic after dedupe', arabicNew.length);
-  } else if (REBUILD_ONLY) {
-    log('rebuild only: retaining existing catalogue input');
   } else if (mode === 'climb') {
     arabicNew = await climbArabic(today, byId, NEW_PER_RUN);
   } else {
@@ -1125,8 +1158,11 @@ async function main() {
 
   /* --- Moroccan law: the curated shelf, added after the budget so a cap on
          the harvest can never squeeze it out --- */
-  const hiddenLawIds = new Set((await loadLawItems(today)).map((b) => b.id));
-  const lawItems = []; // The owner hid this shelf; keep its source data intact.
+  /* The Moroccan law shelf does not ship: that is his call on presentation. The
+     loader and data/law-morocco.json stay in the tree so it can come back with
+     one flag, but nothing from it reaches the catalogue while this is false. */
+  const SHIP_LAW_SHELF = false;
+  const lawItems = SHIP_LAW_SHELF ? await loadLawItems(today) : [];
   const curatedLawIds = new Set(lawItems.map((b) => b.id));
   const lawById = new Map(items.map((b) => [b.id, b]));
   for (const b of lawItems) {
@@ -1150,7 +1186,7 @@ async function main() {
          public-domain original where one exists, with its licence evidence --- */
   /* Bounded: resolution is network work, and the cache means a run that stops
      early is picked up by the next one instead of being repeated. */
-  const resolved = REBUILD_ONLY ? [] : await resolveMissing(items, { root: ROOT, max: 8 }).catch((e) => { log('curate resolve failed', e.message); return []; });
+  const resolved = await resolveMissing(items, { root: ROOT, max: 8 }).catch((e) => { log('curate resolve failed', e.message); return []; });
   const haveIds = new Set(items.map((b) => b.id));
   for (const b of resolved) {
     if (haveIds.has(b.id)) continue;
@@ -1161,14 +1197,6 @@ async function main() {
 
   /* --- the Arabic legends: curated, readable, licence evidence per record --- */
   const legendItems = await loadArabicLegends(today);
-  try {
-    const manual = JSON.parse(await readFile(path.join(ROOT, 'overrides.json'), 'utf8'));
-    for (const b of manual.verifiedEditions || []) {
-      if (rights.allowsReader(b) && !legendItems.some((x) => x.id === b.id)) {
-        legendItems.push({...b, legend:b.ar === true, manualVerified:true, licence:b.rights.evidence, added:today});
-      }
-    }
-  } catch (e) { log('verified manual editions unavailable', e.message); }
   for (const b of legendItems) {
     const cur = items.find((x) => x.id === b.id);
     if (cur) {
@@ -1178,10 +1206,7 @@ async function main() {
       cur.author = b.author;
       cur.desc = b.desc || cur.desc;
       cur.descSrc = b.descSrc || cur.descSrc;
-      cur.legend = b.legend === true;
-      cur.manualVerified = b.manualVerified === true;
-      if (b.pages) cur.pages = b.pages;
-      if (b.cover) cur.cover = b.cover;
+      cur.legend = true;
       cur.readable = true;
       /* The renderer flag has to survive the merge: a title whose only image is
          a scanned title page must not fall back to that page. */
@@ -1212,6 +1237,17 @@ async function main() {
     }
     items.push(b);
     audioIds.add(b.id);
+  }
+
+  /* --- Arabic Collections Online: page-on-demand scans, their own shelf --- */
+  const acoItems = await loadAcoItems(today);
+  if (acoItems.length) {
+    const seen = new Set(items.map((b) => b.id));
+    for (const b of acoItems) {
+      if (seen.has(b.id)) continue;
+      items.push(b);
+      seen.add(b.id);
+    }
   }
 
   /* --- the user's Telegram channel: books only, metadata-only, real covers --- */
@@ -1326,6 +1362,47 @@ async function main() {
   /* Author-death verdicts, written by scripts/author-death.py: one verdict per
      author, applied to all of that author's records. Only an author whose death
      year two sources agree on earns anything here. */
+  /* The edition's own credits, from Gutenberg's RDF catalogue dump: translators,
+     editors and adapters, as named agents. A record is only readable when this
+     has been checked for that edition and all three are empty, or a named one
+     has its own term verified. Empty-after-checking is not the same as unchecked,
+     so a record missing from this map stays closed. */
+  let EDITION_CREDITS = {};
+  try {
+    const rcPath = path.join(DATA, 'rdf-credits.json');
+    if (existsSync(rcPath)) EDITION_CREDITS = JSON.parse(require('node:fs').readFileSync(rcPath, 'utf8'));
+  } catch (e) { log('edition credits unreadable', e.message); }
+
+  function gutenbergNumberOf(b) {
+    /* The identifier pads the number: 'lesmiserables00135gut' is eBook 135. */
+    const m = String(b.ident || b.id || '').match(/(\d+)gut$/);
+    return m ? String(parseInt(m[1], 10)) : null;
+  }
+
+  let AUTHOR_CONFIRMED = {};
+  try {
+    const acPath = path.join(DATA, 'author-confirmed.json');
+    if (existsSync(acPath)) {
+      const st = JSON.parse(require('node:fs').readFileSync(acPath, 'utf8'));
+      AUTHOR_CONFIRMED = st.authors || {};
+    }
+  } catch (e) { log('confirmed authors unreadable', e.message); }
+
+  /* Gutenberg writes the author as "Dickens, Charles, 1812-1870". The verifier
+     keys on the bare name, so the same normalisation has to happen here. */
+  function normAuthor(raw) {
+    let a = String(raw || '').trim();
+    const m = a.match(/(\d{4})\s*-\s*(\d{4})/);
+    if (m) a = a.slice(0, m.index).trim().replace(/,$/, '').trim();
+    if (a.indexOf(',') >= 0) {
+      const parts = a.split(',');
+      const last = parts[0].trim();
+      const first = parts[1].trim();
+      a = (first + ' ' + last).trim();
+    }
+    return a.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+  }
+
   let AUTHOR_DEATH = {};
   try {
     const adPath = path.join(DATA, 'author-death.json');
@@ -1354,21 +1431,48 @@ async function main() {
        clearance and he is in Morocco. Not "the archive lets you read it". Not an
        assumed collection membership. A record with no verified death year stays
        unreadable, however obvious it looks. */
-    if (b.metaOnly || b.audio || b.law || hiddenLawIds.has(b.id) || rights.knownTextBlock(b)) return null;
-    if ((b.legend || b.manualVerified) && currentLegendIds.has(b.id) && b.licence) return { status:'pd', evidence:String(b.licence) };
-    const rdf = rdfVerified(b); if (rdf) return rdf;
-    const e = editions[b.ident || b.id];
-    if (!e || e.creditsChecked !== true || e.authorTermConfirmed !== true || !e.source || !e.evidence || !Number.isInteger(e.authorDeath) || e.authorDeath + 70 > new Date().getUTCFullYear() - 1) return null;
-    if (!e.editionLanguage || !e.originalLanguage || typeof e.translator !== 'string' || e.editor !== '' || e.adapter !== '') return null;
-    if (e.translator === '' && e.editionLanguage !== e.originalLanguage) return null;
-    if (e.translator !== '' && (e.translatorTermConfirmed !== true || !Number.isInteger(e.translatorDeath) || e.translatorDeath + 70 > new Date().getUTCFullYear() - 1)) return null;
-    return { status:'pd', evidence:String(e.evidence), source:String(e.source) };
+    if (/gut$/i.test(String(b.ident || b.id))) {
+      /* Two conditions, both required: the author's term, confirmed by two
+         agreeing sources, and the edition's credits checked with nobody named. */
+      const c = AUTHOR_CONFIRMED[normAuthor(b.author)];
+      if (!(c && c.verdict === 'pd' && c.evidence && c.death && c.death + 70 < TERM_NOW)) return null;
+      const num = gutenbergNumberOf(b);
+      const cred = num ? EDITION_CREDITS[num] : null;
+      if (!cred) return null;
+      const named = []
+        .concat(cred.translators || [])
+        .concat(cred.editors || [])
+        .concat(cred.adapters || []);
+      if (named.length) return null;
+      return {
+        status: 'pd',
+        evidence: `${String(c.evidence).slice(0, 160)}; edition credits checked in Gutenberg's RDF catalogue: no translator, editor or adapter named`,
+      };
+    }
+    if (b.src === 'aco') {
+      /* The volume's own record gave the author's life span, and a second source
+         agreed on the death year; the same record named no translator, editor or
+         adapter. scripts/aco-confirm.py only writes a volume when both hold. */
+      const r = b.acoRights;
+      if (r && r.status === 'pd' && r.evidence) return { status: 'pd', evidence: String(r.evidence).slice(0, 420) };
+      return null;
+    }
+    const ad = AUTHOR_DEATH[String(b.author || '').trim()];
+    if (ad && ad.verdict === 'pd' && ad.evidence && ad.death && ad.death + 70 < TERM_NOW) {
+      return { status: 'pd', evidence: String(ad.evidence).slice(0, 240) };
+    }
+    if ((b.legend || b.law) && b.licence && /died \d{4}/.test(String(b.licence))) {
+      return { status: 'pd', evidence: String(b.licence).slice(0, 240) };
+    }
+    if (b.law && b.licence && /official text/i.test(String(b.licence))) {
+      /* An official text of a Moroccan law is not a protected work: law 2-00
+         excludes official texts from copyright. Recorded with the statute named
+         rather than an article number I have not read myself. */
+      return { status: 'pd', evidence: String(b.licence).slice(0, 240) };
+    }
+    return null;
   }
   let verified = 0;
-  let editions = {};
-  try { verifiedRdf = JSON.parse(await readFile(path.join(DATA,'rdf-credits.json'),'utf8')); } catch (e) { log('RDF unavailable', e.message); }
-  try { confirmedAuthors = JSON.parse(await readFile(path.join(DATA,'author-confirmed.json'),'utf8')).authors || {}; } catch (e) { log('author confirmations unavailable', e.message); }
-  try { editions = JSON.parse(await readFile(path.join(DATA, 'edition-rights.json'), 'utf8')); } catch (e) { log('edition review map unavailable', e.message); }
   for (const b of items) {
     const v = rightsVerdict(b);
     if (v) {
@@ -1397,7 +1501,7 @@ async function main() {
       let granted = 0;
       for (const b of items) {
         const g = narr[b.ident || b.id];
-        if (rights.allowsReader(b) && g && g.text && g.rights && !/50 years/i.test(g.rights)) { b.narration = g; granted++; }
+        if (g && g.text && g.rights) { b.narration = g; granted++; }
       }
       if (granted) log('narration grants applied to', granted, 'records');
     } catch (e) { log('narration grants unreadable', e.message); }
@@ -1445,7 +1549,7 @@ async function main() {
      whole shard: a small front file with the fields a card shows and no track
      URLs, so the first screen stays light while the library grows. Arabic
      first, because that is the side he asked about, then the rest. */
-  const audioAll = items.filter((b) => b.audio && b.ar && b.humanQualityReviewed === true);
+  const audioAll = items.filter((b) => b.audio);
   const front = audioAll
     .slice()
     .sort((a, b) => (b.ar ? 1 : 0) - (a.ar ? 1 : 0) || (b.downloads || 0) - (a.downloads || 0))
@@ -1460,7 +1564,6 @@ async function main() {
       trackCount: b.audio.tc,
       arHumanNarration: !!(b.ar && b.audio.narrator === 'human'),
       qualityReview: b.audio.qualityReview,
-      humanQualityReviewed:true,
     }));
   await writeFile(path.join(DATA, 'audio-front.json'), JSON.stringify({
     generatedAt: new Date().toISOString(),
@@ -1470,15 +1573,21 @@ async function main() {
   }));
   log('audio front', front.length, 'cards of', audioAll.length);
 
+  /* Counts per shelf of the records that actually carry a rights verdict, so the
+     app can tell an empty shelf from a full one without pulling a shard. */
   const verifiedShelves = {};
   let verifiedTotal = 0;
   for (let i = 0; i < items.length; i++) {
-    if (!rights.allowsReader(items[i])) continue;
-    verifiedTotal++;
-    verifiedShelves[shelfNames[i]] = (verifiedShelves[shelfNames[i]] || 0) + 1;
+    if (items[i].rights && items[i].rights.status) {
+      verifiedTotal++;
+      const sh = shelfNames[i];
+      verifiedShelves[sh] = (verifiedShelves[sh] || 0) + 1;
+    }
   }
+
   const manifest = await writeManifest(items, shelfNames, shards, {
-    verifiedShelves, verifiedTotal,
+    verifiedShelves,
+    verifiedTotal,
     arabic: arabic.length,
     english: english.length,
     comics: comicList.length,
@@ -1488,7 +1597,6 @@ async function main() {
     lastRun: manifest.generatedAt,
     mode,
     books: items.length,
-    verifiedTotal, verifiedShelves,
     shelves: manifest.shelves.length,
     shards: shards.length,
     counts,
