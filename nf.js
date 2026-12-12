@@ -1114,7 +1114,13 @@
         function run() {
           if (!shell.sec.isConnected || shell.scroller.dataset.loaded) return;
           shell.scroller.dataset.loaded = '1';
-          (item.books ? Promise.resolve(item.books) : item.lazy ? item.lazy() : Promise.resolve([])).then(paint).catch(function () { shell.sec.remove(); });
+          (item.books ? Promise.resolve(item.books) : item.lazy ? item.lazy() : Promise.resolve([])).then(paint)
+            .catch(function () {
+              /* A row that failed to load keeps its skeleton and is retried by
+                 the next pump, instead of disappearing from the page. */
+              delete shell.scroller.dataset.loaded;
+              shell.sec._rowRun = run;
+            });
         }
         /* Rows fill through one shared scroll pump instead of a one-shot
            observer: a row that is skipped by a fast scroll still loads, and the
@@ -1132,14 +1138,17 @@
     pumpBusy = true;
     var rows = [].slice.call(document.querySelectorAll('.nf-row'));
     var budget = window.innerHeight * 2;
+    var started = 0, more = false;
     for (var i = 0; i < rows.length; i++) {
       var r = rows[i];
       if (!r._rowRun) continue;
       var box = r.getBoundingClientRect();
       if (box.top > budget) continue;
-      var fn = r._rowRun; r._rowRun = null; fn();
+      if (started >= 2) { more = true; break; }
+      var fn = r._rowRun; r._rowRun = null; started++; fn();
     }
-    setTimeout(function () { pumpBusy = false; }, 60);
+    pumpBusy = false;
+    if (more) setTimeout(pumpRows, 80);
   }
   window.addEventListener('scroll', pumpRows, { passive: true });
   window.addEventListener('resize', pumpRows, { passive: true });
