@@ -612,7 +612,7 @@
       var extra = ids.filter(function (id) { return !known[id]; }).slice(0, 30);
       return Promise.all(extra.map(function (id) {
         return resolveBook(id).then(function (b) {
-          return b ? [String(b.title || '').slice(0, 60), String(b.author || '').slice(0, 28), b.id, isReadable(b) ? 1 : 0] : null;
+          return isReadable(b) ? [String(b.title || '').slice(0, 60), String(b.author || '').slice(0, 28), b.id, 1, b.ar ? 'a' : 'e', C.shelfCode((b.genres || [])[0] || 'en-all'), '', 0, b.blank ? 'b' : '', 0, 1] : null;
         });
       })).then(function (rows) {
         return rows.filter(Boolean).concat(hits);
