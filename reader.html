@@ -353,7 +353,15 @@
               var pick = (m.files || []).filter(function (f) { return f && re.test(String(f.name || '')); })[0];
               if (!pick) { imageFlow(); return; }
               var url = 'https://archive.org/download/' + encodeURIComponent(b.ident) + '/' + encodeURIComponent(pick.name);
-              if (want === 'pdf') openPdf(url); else openEpub(url);
+              var fell = false;
+              var fallback = function () {
+                if (fell) return;
+                fell = true;
+                mode = 'image';
+                document.getElementById('mode').textContent = '☰ عمودي';
+                imageFlow();
+              };
+              if (want === 'pdf') openPdf(url, fallback); else openEpub(url, fallback);
             })
             .catch(imageFlow);
           return;
@@ -660,7 +668,7 @@
   }
 
   /* ---------- PDF (pdf.js) ---------- */
-  function openPdf(url, label) {
+  function openPdf(url, onFail) {
     mode = 'pdf';
     pager.hidden = false;
     document.getElementById('fontctl').hidden = true;
@@ -697,12 +705,15 @@
       window.__pdfDraw = draw;
       if (start > 0) resumeNote('واصلنا من صفحة ' + (start + 1), function () { draw(0); });
     }).catch(function () {
+      /* A PDF that will not parse is not the end of the book: the page images
+         are still there, so fall back to them. */
+      if (typeof onFail === 'function') { onFail(); return; }
       fail('<p>ما قدرناش نحلو PDF فالمتصفح.</p><p><a href="' + url + '" target="_blank" rel="noopener">فتح الملف</a></p>');
     });
   }
 
   /* ---------- EPUB (epub.js) ---------- */
-  function openEpub(url) {
+  function openEpub(url, onFail) {
     mode = 'epub';
     pager.hidden = true;
     document.getElementById('fontctl').hidden = false;
@@ -727,6 +738,7 @@
       document.getElementById('next').onclick = function () { rendition.next(); };
       document.getElementById('prev').onclick = function () { rendition.prev(); };
     }).catch(function () {
+      if (typeof onFail === 'function') { onFail(); return; }
       fail('<p>ما قدرناش نحلو EPUB.</p><p><a href="' + url + '" download>تحميل الملف</a></p>');
     });
   }
