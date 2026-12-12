@@ -757,6 +757,13 @@
     }
 
     plan.push({ key: 'legends', title: s('legends'), lazy: loadLegends, strict: true });
+    CURATED.forEach(function (cd) {
+      plan.push({
+        key: cd.key, title: cd.title, blurb: cd.blurb, strict: true,
+        lazy: function () { return curatedBooks(cd); },
+        more: '#/search?q=' + encodeURIComponent(cd.queries[0])
+      });
+    });
     plan.push({ key: 'popular', title: s('popular'), books: triples(manifest.popular), eager: true, more: '#/search', strict: true });
     plan.push({ key: 'newest', title: s('newest'), books: triples(manifest.newest), eager: true, more: '#/browse', strict: true });
     plan.push({ key: 'picks', title: s('picks'), lazy: loadPicks, strict: true });
@@ -833,6 +840,37 @@
       } else run();
     });
     rows.appendChild(sentinel);
+  }
+
+  /* Curated homepage rows: recognisable works, built from author and title
+     queries against the catalogue until the curated lists land. A row that
+     cannot fill itself is dropped by markSparse, never shown half-empty. */
+  var CURATED = [
+    { key: 'world-novels', title: 'أشهر الروايات العالمية', blurb: 'كلاسيكيات عالمية مترجمة، من دوستويفسكي إلى همنغواي.',
+      queries: ['دوستويفسكي', 'تولستوي', 'فيكتور هوغو', 'تشارلز ديكنز', 'جين أوستن', 'همنغواي'] },
+    { key: 'arab-classics', title: 'روائع الأدب العربي', blurb: 'أعمدة الرواية العربية في القرن العشرين.',
+      queries: ['نجيب محفوظ', 'طه حسين', 'توفيق الحكيم', 'غسان كنفاني', 'يوسف إدريس', 'إحسان عبد القدوس'] },
+    { key: 'nobel', title: 'جوائز نوبل', blurb: 'أعمال نال أصحابها نوبل في الأدب.',
+      queries: ['نجيب محفوظ', 'أورهان باموك', 'غابرييل غارسيا ماركيز', 'ألبرت كامو', 'رابندرانات طاغور', 'همنغواي'] },
+    { key: 'on-screen', title: 'روايات تحولت إلى أفلام', blurb: 'حكايات قُرئت أولاً ثم شوهدت على الشاشة.',
+      queries: ['الأب الروحي', '1984', 'الحب في زمن الكوليرا', 'الغريب', 'الأمير الصغير', 'أحدب نوتردام'] }
+  ];
+
+  function curatedBooks(def) {
+    if (!A.doSearch) return Promise.resolve([]);
+    return Promise.all(def.queries.map(function (q) {
+      return A.doSearch(q).catch(function () { return []; });
+    })).then(function (lists) {
+      var out = [], seen = {};
+      lists.forEach(function (l) {
+        (l || []).forEach(function (b) {
+          if (!b || !b.id || seen[b.id] || b.hidden) return;
+          seen[b.id] = 1;
+          out.push(b);
+        });
+      });
+      return out.slice(0, 18);
+    });
   }
 
   /* الأساطير: the hand-curated famous-works row, straight from overrides.json. */
