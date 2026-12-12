@@ -819,8 +819,8 @@
     var kicker = el('span', 'nf-kicker', s(audio ? 'audio' : 'featured'));
     var h1 = el('h1');
     var tagline = el('p', 'nf-hero-tagline', isAr2()
-      ? 'مكتبة عربية مفتوحة: أكثر من 100 ألف كتاب ورواية وقصص مصورة، تُقرأ كاملة داخل الصفحة.'
-      : 'An open Arabic library: over 100,000 books, novels and comics, read in full inside the page.');
+      ? 'تصفّح الكتب المتاحة واقرأها داخل الموقع، من دون حساب.'
+      : 'Browse available books and read them here, with no account.');
     var sub = el('p', 'nf-hero-sub');
     var meta = el('div', 'nf-hero-meta');
     var actions = el('div', 'nf-hero-actions');
@@ -1156,7 +1156,7 @@
     legendsCache = loadHome().then(function (feed) {
       var row = (feed.rows || []).find(function (r) { return r.id === 'curated-legends'; });
       var vetted = (A.state.verifiedEditions || []).filter(A.isReadable);
-      if (row && row.items && row.items.length && row.rightsReviewed === true) return curatedBooks(row.items).then(function (books) { return books.length ? books : vetted; });
+      if (row && row.items && row.items.length && row.rightsReviewed === true) return curatedBooks(row.items).then(function (books) { return vetted.concat(books.filter(function (b) { return !vetted.some(function (x) { return x.id === b.id; }); })); });
       return vetted;
     }).catch(function () { return []; });
     return legendsCache;
