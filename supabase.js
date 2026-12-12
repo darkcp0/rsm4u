@@ -395,12 +395,24 @@
   /* ------------------------------- reviews ---------------------------- */
 
   function reviewsList(bookId) {
-    return sb.from('reviews')
-      .select('id,book_id,user_id,story,style,translation,body,created_at,profiles(display_name,avatar_url),review_votes(user_id)')
-      .eq('book_id', bookId)
-      .order('created_at', { ascending: false })
-      .limit(200)
-      .then(function (res) { return res.error ? { error: res.error, data: [] } : res; });
+    /* reviews has more than one foreign key to profiles, so PostgREST needs the
+       relationship named explicitly (an unnamed embed answers 300 Multiple
+       Choices). If that still fails, fall back to reviews without the profile
+       join rather than showing nothing. */
+    function run(select) {
+      return sb.from('reviews')
+        .select(select)
+        .eq('book_id', bookId)
+        .order('created_at', { ascending: false })
+        .limit(200);
+    }
+    return run('id,book_id,user_id,story,style,translation,body,created_at,profiles!reviews_user_id_fkey(display_name,avatar_url),review_votes(user_id)')
+      .then(function (res) {
+        if (!res.error) return res;
+        return run('id,book_id,user_id,story,style,translation,body,created_at,review_votes(user_id)')
+          .then(function (r2) { return r2.error ? { error: r2.error, data: [] } : r2; });
+      })
+      .catch(function (e) { return { error: e, data: [] }; });
   }
 
   function reviewSave(bookId, scores, body) {
