@@ -6,7 +6,7 @@
      covers / images  cache first, then network      (archive.org covers, page scans)
      other same-origin cache first, refreshed behind the scenes
    Only GET requests from this origin plus archive.org images are touched. */
-var V = 'rsm4u-v1';
+var V = 'rsm4u-v2';
 var SHELL = [
   'index.html', 'styles.css', 'nf.css', 'app.js', 'nf.js', 'catalog.js', 'i18n.js',
   'library.js', 'rights.js', 'reader.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'
@@ -67,6 +67,16 @@ self.addEventListener('fetch', function (e) {
     return;
   }
 
+  /* Scripts, styles and the shell: network first, so a deploy is never one
+     reload behind. Cached copy answers instantly when the network is down. */
+  var fresh = /\.(js|css|html|webmanifest)$/i.test(url.pathname) || url.pathname === '/' || same === false;
+  if (fresh) {
+    e.respondWith(fetch(req).then(function (r) {
+      if (r && r.ok) { var copy = r.clone(); caches.open(V).then(function (c) { c.put(req, copy); }); }
+      return r;
+    }).catch(function () { return caches.match(req); }));
+    return;
+  }
   e.respondWith(caches.match(req).then(function (hit) {
     var net = fetch(req).then(function (r) {
       if (r && r.ok) { var copy = r.clone(); caches.open(V).then(function (c) { c.put(req, copy); }); }
