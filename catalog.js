@@ -134,7 +134,18 @@
     return out.map(function (o) { return o.e; });
   }
 
+  /* One fixed order for the shelves, so the search index can carry a shelf as
+     a single number and both the importer and the site decode it the same way. */
+  var SHELF_ORDER = ['novels', 'stories', 'kids', 'religion', 'history', 'literature',
+    'poetry', 'philosophy', 'selfdev', 'medicine', 'science', 'language', 'economy',
+    'politics', 'cooking', 'travel', 'general', 'comics', 'en-all'];
+  function shelfCode(id) { var i = SHELF_ORDER.indexOf(String(id || '')); return i < 0 ? 99 : i; }
+  function shelfFromCode(n) { return SHELF_ORDER[n] || ''; }
+
   return {
+    SHELF_ORDER: SHELF_ORDER,
+    shelfCode: shelfCode,
+    shelfFromCode: shelfFromCode,
     SHARD_SIZE: SHARD_SIZE,
     IDX_BUCKETS: IDX_BUCKETS,
     ARABIC: ARABIC,

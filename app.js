@@ -906,6 +906,13 @@
       a.classList.toggle('is-active', on);
     });
     window.scrollTo({ top: 0 });
+    /* The Netflix-style layer takes the home, title and search views when it
+       is loaded. If it throws, take() returns false and this file paints the
+       view exactly as it did before. */
+    if (window.RSMnf && window.RSMnf.take && window.RSMnf.take(route, main)) {
+      I.apply(main);
+      return;
+    }
     if (route.view === 'book') renderDetail(main, route.id);
     else if (route.view === 'search') renderSearch(main, route.q);
     else if (route.view === 'shelf') renderShelf(main, route.id);
@@ -966,6 +973,29 @@
       if (main) main.innerHTML = '<div class="state is-error">' + t('home.noData') + '</div>';
     });
   }
+
+  /* Shared with nf.js: the shard loader, the search index, the card and the
+     description fetcher live here so both layers read the catalogue the same
+     way and nothing is downloaded twice. */
+  window.RSMapp = {
+    state: state,
+    loadShard: loadShard,
+    loadRange: loadRange,
+    resolveBook: resolveBook,
+    card: card,
+    row: row,
+    fromTriple: fromTriple,
+    isReadable: isReadable,
+    coverFor: coverFor,
+    shelfById: shelfById,
+    shelfLabel: shelfLabel,
+    genreLabel: genreLabel,
+    fetchDescription: fetchDescription,
+    doSearch: doSearch,
+    cleanTitle: cleanTitle,
+    fallbackArt: fallbackArt,
+    render: render
+  };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

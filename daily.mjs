@@ -422,11 +422,19 @@ function rangesFor(shelfNames) {
   return out;
 }
 
+/* One search-index entry: [title, author, id, readable(0/1), lang('a'|'e'), shelfCode].
+   The last three are what the site's filters read, so a search never has to
+   download a shard to know a book's language or shelf. */
 function entryFor(b) {
-  const e = [String(b.title || '').slice(0, 60), String(b.author || '').slice(0, 28), b.id];
   const readable = !b.comic || b.readable === true;
-  if (!readable) e.push(0);
-  return e;
+  return [
+    String(b.title || '').slice(0, 60),
+    String(b.author || '').slice(0, 28),
+    b.id,
+    readable ? 1 : 0,
+    b.lang === 'en' ? 'e' : 'a',
+    cat.shelfCode(shelfOf(b))
+  ];
 }
 
 async function writeIndexes(items) {
@@ -532,7 +540,31 @@ async function writeManifest(items, shelfNames, shards, extra) {
     stats: extra,
   };
   await writeFile(path.join(DATA, 'manifest.json'), JSON.stringify(manifest));
+  await writeHomeRows(items, shelfNames);
   return manifest;
+}
+
+/* The homepage carousels: 18 hand-ordered picks per shelf, small enough that
+   the homepage renders without fetching a single 587KB shard. */
+const HOME_ROWS = ['novels', 'comics', 'stories', 'science', 'kids', 'history', 'religion',
+  'poetry', 'literature', 'philosophy', 'medicine', 'language', 'en-all'];
+async function writeHomeRows(items, shelfNames) {
+  const per = {};
+  for (let i = 0; i < items.length; i++) {
+    const shelf = shelfNames[i];
+    if (!per[shelf]) per[shelf] = [];
+    if (per[shelf].length < 18) {
+      const b = items[i];
+      if (b.title) per[shelf].push([String(b.title).slice(0, 70), b.author || '', b.id]);
+    }
+  }
+  const rows = HOME_ROWS.filter((id) => per[id] && per[id].length).map((id) => {
+    const meta = SHELF_META.find((m) => m[0] === id) || [id, id, id];
+    return { id, ar: meta[1], en: meta[2], items: per[id] };
+  });
+  const json = JSON.stringify({ generatedAt: new Date().toISOString(), rows });
+  await writeFile(path.join(DATA, 'home.json'), json);
+  log('home rows', rows.length, 'shelves,', (json.length / 1024).toFixed(0) + 'KB');
 }
 
 /* ---------- main ---------- */

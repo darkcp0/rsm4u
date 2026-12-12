@@ -1,4 +1,14 @@
 {
- "version": 1,
- "items": []
+  "items": [],
+  "picks": [
+    "70_20240504",
+    "136_20240501",
+    "diwan_20170920_1214",
+    "20210922_20210922_1906",
+    "2022_20240513",
+    "083_20240919",
+    "20200918_20200918_0131",
+    "2021-3_202405"
+  ],
+  "note": "picks = the editor's-picks row on the homepage (identifiers from data/s). items = per-book rename/hide overrides used by admin.html."
 }
