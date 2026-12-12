@@ -13,8 +13,6 @@
   var L = window.RSM4Ulib;
   var gate = window.RSMrights;
   var t = function (k, v) { return I.t(k, v); };
-  var OL = 'https://openlibrary.org';
-  var WIKI = 'https://en.wikipedia.org/w/api.php';
 
   var state = {
     manifest: null,
@@ -29,7 +27,6 @@
     searchSeq: 0
   };
 
-  var descCache = {};
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function el(tag, cls, text) {
@@ -623,28 +620,6 @@
     });
   }
 
-  function olBook(doc) {
-    return {
-      id: 'ol' + String(doc.key || '').replace('/works/', ''),
-      src: 'o',
-      key: doc.key,
-      title: doc.title || '',
-      author: (doc.author_name && doc.author_name[0]) || '',
-      year: doc.first_publish_year || null,
-      cover: doc.cover_i ? 'https://covers.openlibrary.org/b/id/' + doc.cover_i + '-L.jpg' : '',
-      first: (doc.first_sentence && (Array.isArray(doc.first_sentence) ? doc.first_sentence[0] : doc.first_sentence)) || '',
-      access: doc.ebook_access || 'unknown',
-      ol: OL + (doc.key || '')
-    };
-  }
-
-  function liveSearch(q) {
-    var url = OL + '/search.json?limit=40&fields=key,title,author_name,first_publish_year,cover_i,ebook_access,first_sentence,language&q=' + encodeURIComponent(q);
-    return fetch(url, { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (d) {
-      return (d.docs || []).map(olBook);
-    });
-  }
-
   function renderSearch(main, q) {
     main.innerHTML = '';
     var wrap = el('section', 'results');
@@ -673,65 +648,11 @@
       grid.appendChild(el('p', 'state is-error', t('common.error')));
     });
 
-    /* Open Library: a live second opinion, so a book we do not carry yet is
-       still findable, with its details and where to read it. */
-    var liveHead = el('div', 'results-head');
-    liveHead.style.marginTop = '34px';
-    var liveTag = el('span', 'live-tag');
-    liveTag.innerHTML = '<i></i>';
-    liveTag.appendChild(document.createTextNode(t('search.live')));
-    liveHead.appendChild(liveTag);
-    var liveCount = el('p', 'results-count');
-    liveHead.appendChild(liveCount);
-    var liveGrid = el('div', 'grid');
-    var note = el('p', 'section-note', t('search.liveNote'));
-    wrap.appendChild(liveHead);
-    wrap.appendChild(liveGrid);
-    wrap.appendChild(note);
-    liveGrid.appendChild(el('p', 'state', t('search.loading')));
-    liveSearch(q).then(function (books) {
-      if (seq !== state.searchSeq) return;
-      liveGrid.innerHTML = '';
-      books.slice(0, 40).forEach(function (b) { liveGrid.appendChild(card(b)); });
-      liveCount.textContent = books.length ? t('search.count', { n: books.length }) : '';
-      if (!books.length) liveGrid.appendChild(el('p', 'state', t('search.none')));
-    }).catch(function () {
-      if (seq !== state.searchSeq) return;
-      liveGrid.innerHTML = '';
-      liveGrid.appendChild(el('p', 'state is-error', t('search.error')));
-    });
   }
 
   /* ---------- detail ---------- */
   function fetchDescription(b) {
-    if (descCache[b.id] !== undefined) return Promise.resolve(descCache[b.id]);
-    var chain = Promise.resolve('');
-    if (b.ol) {
-      var key = b.ol.indexOf('/works/') === 0 ? b.ol : String(b.ol).replace(OL, '');
-      chain = fetch(OL + key + '.json', { cache: 'force-cache' })
-        .then(function (r) { return r.json(); })
-        .then(function (w) {
-          var d = w && w.description;
-          return typeof d === 'string' ? d : d && d.value ? d.value : '';
-        }).catch(function () { return ''; });
-    }
-    return chain.then(function (text) {
-      if (text && text.length > 40) return text;
-      var q = encodeURIComponent((b.title || '').replace(/\s*[;:].*$/, '') + ' ' + (b.author || ''));
-      var host = /[\u0600-\u06FF]/.test(b.title || '') ? 'https://ar.wikipedia.org/w/api.php' : WIKI;
-      return fetch(host + '?action=query&format=json&origin=*&prop=extracts&exintro=1&explaintext=1&redirects=1&generator=search&gsrsearch=' + q + '&gsrlimit=1', { cache: 'force-cache' })
-        .then(function (r) { return r.json(); })
-        .then(function (d) {
-          var pages = d && d.query && d.query.pages;
-          if (!pages) return '';
-          var page = Object.values(pages)[0];
-          return (page && page.extract) || '';
-        }).catch(function () { return ''; });
-    }).then(function (text) {
-      var clean = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 1400);
-      descCache[b.id] = clean;
-      return clean;
-    });
+    return Promise.resolve(String((b && (b.desc || b.description)) || '').trim());
   }
 
   function renderDetail(main, id) {
