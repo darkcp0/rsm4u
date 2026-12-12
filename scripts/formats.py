@@ -20,6 +20,7 @@ import os
 import re
 import time
 import urllib.request
+import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
 IA = 'https://archive.org'
@@ -63,7 +64,10 @@ def main():
     # Candidates: records already in the catalogue store that have no verdict.
     ids = []
     seen = set()
-    for f in sorted(glob.glob(os.path.join(data_dir, 'books', '*.json'))):
+    shards = sorted(glob.glob(os.path.join(data_dir, 's', '*.json')))
+    if not shards:
+        ap.error('No catalogue shards found in data/s')
+    for f in shards:
         try:
             d = json.load(open(f, encoding='utf-8'))
         except Exception:
@@ -91,7 +95,7 @@ def main():
     def work(ident):
         nonlocal added
         try:
-            m = get_json(f'{IA}/metadata/{ident}')
+            m = get_json(f'{IA}/metadata/{urllib.parse.quote(ident, safe="")}')
         except Exception:
             return
         files = (m or {}).get('files') or []
