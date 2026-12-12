@@ -408,12 +408,16 @@ html[data-theme="light"] .nf-title-hero::before {
 /* ---------- sparse rows fill the width instead of leaving a dead band ---------- */
 .nf-row.is-sparse .nf-scroller {
   display: grid; grid-auto-flow: column;
-  grid-auto-columns: minmax(150px, 1fr); gap: 12px; overflow: visible; scroll-snap-type: none;
+  grid-auto-columns: clamp(118px, 13vw, 184px); gap: clamp(9px, 1.1vw, 16px);
+  justify-content: start; overflow: visible; scroll-snap-type: none;
 }
-.nf-row.is-sparse .nf-card { width: 100%; }
+/* One card size everywhere: a short row keeps the standard card width instead
+   of stretching its cards to fill the band. */
+.nf-row.is-sparse .nf-card { width: 100%; max-width: clamp(118px, 13vw, 184px); }
 .nf-row.is-sparse .nf-arrow { display: none; }
 @media (max-width: 700px) {
-  .nf-row.is-sparse .nf-scroller { grid-auto-columns: minmax(120px, 1fr); }
+  .nf-row.is-sparse .nf-scroller { grid-auto-columns: clamp(104px, 30vw, 140px); }
+  .nf-row.is-sparse .nf-card { max-width: clamp(104px, 30vw, 140px); }
 }
 
 /* ---------- one visual system: focus, rhythm, type ---------- */
