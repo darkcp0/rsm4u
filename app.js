@@ -209,6 +209,7 @@
       if (old) old.remove();
       if (!art.querySelector('.card-fallback')) art.appendChild(fallbackArt(b));
     }
+    if (b.blank) { drawn(); return; }
     if (!cover) { drawn(); return; }
     var img = document.createElement('img');
     img.loading = 'lazy';

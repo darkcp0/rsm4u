@@ -279,6 +279,7 @@
   function withCovers(books, need) {
     var list = (books || []).slice(0, Math.max(need * 3, need + 12));
     return Promise.all(list.map(function (b) {
+      if (b && b.blank) return Promise.resolve({ book: b, url: '' });
       return coverProbe(b).then(function (url) { return url ? { book: b, url: url } : null; }).catch(function () { return null; });
     })).then(function (rows) {
       return rows.filter(Boolean).slice(0, need).map(function (r) {
@@ -288,9 +289,26 @@
     });
   }
 
+  /* The typographic cover: title and author set on the panel, used whenever a
+     cover is known blank or fails to load. */
+  function typographic(box, book) {
+    box.classList.remove('is-loading');
+    var im = box.querySelector('img');
+    if (im) im.remove();
+    if (box.querySelector('.nf-card-fallback')) { box.setAttribute('data-cover', 'drawn'); return; }
+    var f = el('div', 'nf-card-fallback');
+    f.appendChild(el('strong', null, I.field ? I.field(book, 'title') : (book.title || '')));
+    if (book.author) f.appendChild(el('span', null, book.author));
+    box.appendChild(f);
+    box.setAttribute('data-cover', 'drawn');
+  }
+
   function art(book, cls) {
     var box = el('div', cls || 'nf-card-art');
     var id = book.ident || book.id;
+    /* The build measured this cover as blank, so there is nothing to wait for:
+       draw the typographic cover immediately and never request the image. */
+    if (book.blank) { typographic(box, book); return box; }
     var cover = coverOf(book);
     var done = false;
     var step = 0;
@@ -299,16 +317,10 @@
       done = true;
       /* The homepage only shows real covers: a card that would need a drawn
          placeholder is removed instead of shown. */
-      if (book.__strict && !book.__suggested) { var host = box.closest('.nf-card'); if (host) host.remove(); return; }
-      box.classList.remove('is-loading');
-      var im = box.querySelector('img');
-      if (im) im.remove();
-      if (box.querySelector('.nf-card-fallback')) return;
-      var f = el('div', 'nf-card-fallback');
-      f.appendChild(el('strong', null, I.field ? I.field(book, 'title') : (book.title || '')));
-      if (book.author) f.appendChild(el('span', null, book.author));
-      box.appendChild(f);
-      box.setAttribute('data-cover', 'drawn');
+      /* A book whose cover was measured as blank still has a cover - the drawn
+         one - so it must not be dropped from a strict row. */
+      if (book.__strict && !book.__suggested && !book.blank) { var host = box.closest('.nf-card'); if (host) host.remove(); return; }
+      typographic(box, book);
     }
     box.classList.add('is-loading');
     box.setAttribute('data-title', (I.field ? I.field(book, 'title') : (book.title || '')) || '');
@@ -847,9 +859,25 @@
       meta.innerHTML = '';
       paintActions(b);
       var cover = U.coverOf(b);
-      pImg.src = cover;
-      pImg.onerror = function () { poster.style.display = 'none'; };
-      pImg.onload = function () { poster.style.display = ''; };
+      /* A measured-blank cover is not requested at all: the poster shows the
+         title set as a cover instead. */
+      var drawn = poster.querySelector('.nf-hero-drawn');
+      if (b.blank) {
+        if (drawn) drawn.remove();
+        pImg.removeAttribute('src');
+        pImg.style.display = 'none';
+        drawn = el('div', 'nf-hero-drawn');
+        drawn.appendChild(el('strong', null, U.titleOf(b)));
+        if (b.author) drawn.appendChild(el('span', null, b.author));
+        poster.appendChild(drawn);
+        poster.style.display = '';
+      } else {
+        if (drawn) drawn.remove();
+        pImg.style.display = '';
+        pImg.src = cover;
+        pImg.onerror = function () { poster.style.display = 'none'; };
+        pImg.onload = function () { poster.style.display = ''; };
+      }
       /* The backdrop is the book's own cover, blurred and scaled by CSS. A
          missing cover leaves the gradient, never a page scan or a stub. */
       bgImg.onload = function () {
