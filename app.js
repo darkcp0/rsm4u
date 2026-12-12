@@ -808,15 +808,14 @@
     copy.appendChild(desc);
 
     var actions = el('div', 'detail-actions');
-    var archiveUrl = b.details || ('https://archive.org/details/' + (b.ident || b.id));
     if (isReadable(b)) {
       actions.appendChild(linkBtn('btn btn-accent', 'reader.html?id=' + encodeURIComponent(b.id), t('detail.read'), iconPlay()));
-      actions.appendChild(linkBtn('btn btn-quiet', archiveUrl, t('detail.ia')));
-    } else {
-      actions.appendChild(linkBtn('btn btn-accent', archiveUrl, t('detail.ia')));
-      if (b.comic) copy.appendChild(el('p', 'desc meta-only', t('detail.metaOnly')));
-    }
+    } else if (b.comic) copy.appendChild(el('p', 'desc meta-only', t('detail.metaOnly')));
     copy.appendChild(actions);
+    var source = linkBtn('nf-source', b.details || ('https://archive.org/details/' + encodeURIComponent(b.ident || b.id)), t('reader.iaPage'));
+    source.target = '_blank';
+    source.rel = 'noopener noreferrer';
+    copy.appendChild(source);
     inner.appendChild(copy);
     sec.appendChild(inner);
     wrap.appendChild(sec);
