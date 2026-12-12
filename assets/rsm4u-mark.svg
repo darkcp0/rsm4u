@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="RSM4U">
+  <title>RSM4U</title>
+  <!-- A Moroccan horseshoe doorway opening onto an open book: the library and
+       the reading in one shape. The dark tile keeps the gold and the cream
+       legible on any background, which is why the icon and the header mark are
+       the same artwork. -->
+  <rect x="0" y="0" width="512" height="512" rx="116" fill="#0b0c10"/>
+  <path d="M144 428 V272 a112 112 0 0 1 224 0 V428"
+        fill="none" stroke="#f2b23f" stroke-width="42" stroke-linecap="round"/>
+  <path d="M256 330c-36-26-74-32-104-27v74c30-5 68 1 104 27z" fill="#f6f4ef"/>
+  <path d="M256 330c36-26 74-32 104-27v74c-30-5-68 1-104 27z" fill="#f6f4ef"/>
+  <path d="M256 330v74" fill="none" stroke="#0b0c10" stroke-width="14" stroke-linecap="round"/>
+</svg>
