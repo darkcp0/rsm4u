@@ -1,12 +1,12 @@
 {
- "lastRun": "2026-12-12T19:18:08.443Z",
+ "lastRun": "2026-12-12T19:32:34.940Z",
  "mode": "incremental",
  "books": 176854,
- "verifiedTotal": 9,
+ "verifiedTotal": 2510,
  "verifiedShelves": {
   "novels": 1,
   "stories": 2,
-  "en-all": 6
+  "en-all": 2507
  },
  "shelves": 19,
  "shards": 89,
