@@ -143,7 +143,7 @@
   var SHELF_ORDER = ['novels', 'stories', 'kids', 'religion', 'history', 'literature',
     'poetry', 'philosophy', 'selfdev', 'medicine', 'science', 'language', 'economy',
     'politics', 'cooking', 'travel', 'general', 'comics', 'en-all',
-    'morocco-law'];
+    'morocco-law', 'audio'];
   function shelfCode(id) { var i = SHELF_ORDER.indexOf(String(id || '')); return i < 0 ? 99 : i; }
   function shelfFromCode(n) { return SHELF_ORDER[n] || ''; }
 
