@@ -237,23 +237,46 @@ async function main() {
     items.push(b);
   }
 
+  /* Merge with what is already imported. A later export can be a subset (the
+     100 hosted picks arrive on their own); replacing the file would drop the
+     2,500 link-outs that are already in the catalogue. Same id means the newer
+     record wins, which is how a link-out becomes a hosted, readable book. */
+  let previous = [];
+  const tgPath = path.join(DATA, 'telegram.json');
+  if (existsSync(tgPath)) {
+    try {
+      const old = JSON.parse(readFileSync(tgPath, 'utf8'));
+      previous = Array.isArray(old.items) ? old.items : [];
+    } catch (e) { previous = []; }
+  }
+  const merged = new Map(previous.map((b) => [b.id, b]));
+  let upgraded = 0;
+  for (const b of items) {
+    const was = merged.get(b.id);
+    if (was && !was.readable && b.readable) upgraded++;
+    merged.set(b.id, { ...(was || {}), ...b });
+  }
+  const all = [...merged.values()];
+
   const doc = {
     generatedAt: new Date().toISOString(),
     channel,
     source,
     posts: posts.length,
-    books: items.length,
-    covers,
-    hosted,
+    books: all.length,
+    importedThisRun: items.length,
+    upgradedToReadable: upgraded,
+    covers: all.filter((b) => b.cover).length,
+    hosted: all.filter((b) => b.readable === true).length,
     skipped: { filmOrSeries: films, other, coverMissing: noCover, hostedMissing },
     note: 'Books from the user\'s own Telegram channel. Each record links to its post (ext) and is metadata-only: the book file stays on Telegram, the cover is hosted under data/covers.',
-    items,
+    items: all,
   };
   await mkdir(DATA, { recursive: true });
-  await writeFile(path.join(DATA, 'telegram.json'), JSON.stringify(doc));
-  console.log('[telegram]', source, posts.length, 'posts ->', items.length, 'books,', covers, 'covers,',
-    hosted, 'readable in the site reader,', hostedMissing, 'hosted files missing, skipped', films,
-    'film/series,', other, 'other');
+  await writeFile(tgPath, JSON.stringify(doc));
+  console.log('[telegram]', source, posts.length, 'posts ->', items.length, 'this run,', all.length,
+    'in the catalogue,', doc.covers, 'covers,', doc.hosted, 'readable in the site reader,',
+    upgraded, 'upgraded,', hostedMissing, 'hosted files missing, skipped', films, 'film/series,', other, 'other');
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
