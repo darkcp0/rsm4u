@@ -88,6 +88,30 @@
   .filterbar { box-shadow: 0 6px 18px rgba(0,0,0,.28); }
   .pager { box-shadow: 0 -8px 24px rgba(0,0,0,.4); }
   .pos { font-variant-numeric: tabular-nums; }
+
+  /* bookmarks: colour-coded, each with a short note, one panel per book */
+  .bm-wrap { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center;
+    background: rgba(4,5,8,.62); backdrop-filter: blur(3px); }
+  .bm-sheet { width: min(560px, 96vw); max-height: 78vh; overflow: auto; background: #14161d;
+    border: 1px solid rgba(255,255,255,.1); border-radius: 16px 16px 0 0; padding: 16px 16px 20px;
+    box-shadow: 0 -20px 50px rgba(0,0,0,.6); }
+  .bm-sheet h2 { margin: 0 0 4px; font-size: 16px; font-weight: 800; }
+  .bm-sheet p.bm-hint { margin: 0 0 12px; font-size: 12px; color: #a3a8b4; }
+  .bm-colors { display: flex; gap: 8px; margin: 10px 0 12px; }
+  .bm-dot { width: 30px; height: 30px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+  .bm-dot.is-on { border-color: #fff; box-shadow: 0 0 0 2px rgba(0,0,0,.5) inset; }
+  .bm-sheet input[type=text] { width: 100%; padding: 10px 12px; border-radius: 10px; background: #0f1116;
+    border: 1px solid rgba(255,255,255,.12); color: #e8e9ee; font-size: 13.5px; }
+  .bm-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  .bm-item { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.08); }
+  .bm-item .bm-mark { width: 10px; height: 10px; border-radius: 50%; margin-top: 6px; flex: 0 0 auto; }
+  .bm-item .bm-body { flex: 1 1 auto; min-width: 0; }
+  .bm-item strong { font-size: 13px; }
+  .bm-item small { display: block; color: #a3a8b4; font-size: 12px; margin-top: 3px; line-height: 1.6; }
+  .bm-item button { font-size: 12px; color: #a3a8b4; }
+  .bm-empty { color: #a3a8b4; font-size: 13px; padding: 16px 0; text-align: center; }
+  body.hc { filter: contrast(1.18) saturate(1.05); }
+  body.big .textpage, body.big .embednote { font-size: 21px; }
 </style>
 </head>
 <body>
@@ -100,6 +124,8 @@
     <button class="btn" id="zoom-in" type="button">+</button>
     <button class="btn" id="warm" type="button">سيبيا</button>
     <button class="btn" id="filters" type="button" title="فلاتر الصفحة">🎛 فلاتر</button>
+    <button class="btn" id="bm-add" type="button" title="ضع علامة في هذه الصفحة">🔖 علامة</button>
+    <button class="btn" id="bm-list" type="button" title="علامات هذا الكتاب">☰ العلامات <span id="bm-count"></span></button>
     <button class="btn" id="mode" type="button" title="وضع القراءة">☰ عمودي</button>
     <button class="btn" id="theme" type="button" title="السمة">◐</button>
     <span class="fontctl" id="fontctl" hidden>
@@ -212,6 +238,7 @@
   }
 
   function updatePager() {
+    bmCount();
     /* A single page means the count was never really known (a failed manifest
        read, a stray probe), so the pager stays hidden instead of claiming
        "1 / 1" over a page that clearly has more. */
@@ -866,6 +893,141 @@
     var m = (new URLSearchParams(location.search).get('mode') || '').toLowerCase();
     return (m === 'pdf' || m === 'epub' || m === 'vertical' || m === 'text') ? m : '';
   }
+
+  /* ---------- bookmarks (local, per book) ---------- */
+  var BM_KEY = 'rsm4u.bookmarks.v1';
+  var BM_COLORS = ['#f2b23f', '#e5534b', '#3fb950', '#4b8bf5'];
+  function bmAll() {
+    try { return JSON.parse(localStorage.getItem(BM_KEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function bmFor(id) {
+    var all = bmAll();
+    return Array.isArray(all[id]) ? all[id] : [];
+  }
+  function bmSave(id, list) {
+    var all = bmAll();
+    all[id] = list.slice(0, 200);
+    try { localStorage.setItem(BM_KEY, JSON.stringify(all)); } catch (e) {}
+    bmCount();
+  }
+  function bmCount() {
+    var el2 = document.getElementById('bm-count');
+    if (!el2) return;
+    var n = book ? bmFor(book.id).length : 0;
+    el2.textContent = n ? '(' + n + ')' : '';
+  }
+  function bmSheet(mode) {
+    if (!book) return;
+    var list = bmFor(book.id);
+    var wrap = document.createElement('div');
+    wrap.className = 'bm-wrap';
+    var sheet = document.createElement('div');
+    sheet.className = 'bm-sheet';
+    wrap.appendChild(sheet);
+    function close() { wrap.remove(); }
+    wrap.addEventListener('click', function (e) { if (e.target === wrap) close(); });
+
+    if (mode === 'add') {
+      sheet.innerHTML = '<h2>علامة في صفحة ' + (page + 1) + '</h2><p class="bm-hint">اختر لوناً واكتب ملاحظة قصيرة.</p>';
+      var colors = document.createElement('div');
+      colors.className = 'bm-colors';
+      var picked = BM_COLORS[0];
+      BM_COLORS.forEach(function (c, i) {
+        var d = document.createElement('button');
+        d.type = 'button';
+        d.className = 'bm-dot' + (i === 0 ? ' is-on' : '');
+        d.style.background = c;
+        d.setAttribute('aria-label', 'لون');
+        d.addEventListener('click', function () {
+          picked = c;
+          Array.prototype.forEach.call(colors.children, function (x) { x.classList.remove('is-on'); });
+          d.classList.add('is-on');
+        });
+        colors.appendChild(d);
+      });
+      sheet.appendChild(colors);
+      var input = document.createElement('input');
+      input.type = 'text';
+      input.placeholder = 'ملاحظة قصيرة (اختياري)';
+      sheet.appendChild(input);
+      var acts = document.createElement('div');
+      acts.className = 'bm-actions';
+      var cancel = document.createElement('button');
+      cancel.type = 'button'; cancel.className = 'btn'; cancel.textContent = 'إلغاء';
+      cancel.addEventListener('click', close);
+      var save = document.createElement('button');
+      save.type = 'button'; save.className = 'btn btn-accent'; save.textContent = 'حفظ العلامة';
+      save.addEventListener('click', function () {
+        list.push({ page: page, color: picked, note: String(input.value || '').slice(0, 140), ts: Date.now(), total: total || 0 });
+        bmSave(book.id, list);
+        close();
+        toastNote('حُفظت العلامة');
+      });
+      acts.appendChild(cancel); acts.appendChild(save);
+      sheet.appendChild(acts);
+      setTimeout(function () { try { input.focus(); } catch (e) {} }, 40);
+    } else {
+      sheet.innerHTML = '<h2>علامات هذا الكتاب</h2>';
+      if (!list.length) {
+        var em = document.createElement('div');
+        em.className = 'bm-empty';
+        em.textContent = 'لا علامات بعد. اضغط «علامة» عند الصفحة التي تريد العودة إليها.';
+        sheet.appendChild(em);
+      }
+      list.slice().sort(function (a, b) { return a.page - b.page; }).forEach(function (b) {
+        var row = document.createElement('div');
+        row.className = 'bm-item';
+        var dot = document.createElement('span');
+        dot.className = 'bm-mark';
+        dot.style.background = b.color || BM_COLORS[0];
+        row.appendChild(dot);
+        var body = document.createElement('div');
+        body.className = 'bm-body';
+        var t = document.createElement('strong');
+        t.textContent = 'صفحة ' + (b.page + 1);
+        body.appendChild(t);
+        if (b.note) {
+          var n = document.createElement('small');
+          n.textContent = b.note;
+          body.appendChild(n);
+        }
+        var go = document.createElement('button');
+        go.type = 'button';
+        go.textContent = 'اذهب';
+        go.addEventListener('click', function () { close(); show(b.page); });
+        body.appendChild(go);
+        row.appendChild(body);
+        var del = document.createElement('button');
+        del.type = 'button';
+        del.textContent = 'حذف';
+        del.addEventListener('click', function () {
+          var next = bmFor(book.id).filter(function (x) { return x.ts !== b.ts; });
+          bmSave(book.id, next);
+          row.remove();
+        });
+        row.appendChild(del);
+        sheet.appendChild(row);
+      });
+      var closeBtn = document.createElement('div');
+      closeBtn.className = 'bm-actions';
+      var c2 = document.createElement('button');
+      c2.type = 'button'; c2.className = 'btn'; c2.textContent = 'إغلاق';
+      c2.addEventListener('click', close);
+      closeBtn.appendChild(c2);
+      sheet.appendChild(closeBtn);
+    }
+    document.body.appendChild(wrap);
+  }
+  function toastNote(text) {
+    var t = document.createElement('div');
+    t.className = 'resume-note';
+    t.style.bottom = '130px';
+    t.textContent = text;
+    document.body.appendChild(t);
+    setTimeout(function () { t.remove(); }, 1800);
+  }
+  document.getElementById('bm-add').addEventListener('click', function () { bmSheet('add'); });
+  document.getElementById('bm-list').addEventListener('click', function () { bmSheet('list'); });
 
   /* ---------- page filters (contrast, sharpen, noise) ---------- */
   var FILT = 'rsm4u.reader.filters';
