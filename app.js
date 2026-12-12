@@ -438,6 +438,42 @@
   /* ---------- shelf page ---------- */
   var PAGE = 60;
 
+  /* A line about what each genre actually holds, so its page reads as a
+     section of the library rather than a filtered list. */
+  var SHELF_LINE = {
+    novels: { ar: 'روايات عربية وعالمية كاملة، من كلاسيكيات نجيب محفوظ إلى سلاسل الجيب.', en: 'Full Arabic and world novels, from Naguib Mahfouz to pocket series.' },
+    stories: { ar: 'قصص قصيرة ومجموعات تكفي لجلسة قراءة واحدة.', en: 'Short stories and collections that fit one sitting.' },
+    literature: { ar: 'أدب عربي وعالمي: مقالات ودراسات ونصوص نقدية.', en: 'Arabic and world literature: essays, studies and criticism.' },
+    poetry: { ar: 'دواوين شعرية من الجاهلي إلى الحديث.', en: 'Poetry collections from the classical to the modern.' },
+    comics: { ar: 'مانجا وكوميكس وروايات مصورة، تُقرأ عموديًا أو صفحة بصفحة.', en: 'Manga, comics and graphic novels, read vertically or page by page.' },
+    kids: { ar: 'كتب أطفال ومقررات مدرسية مصورة.', en: 'Children’s books and illustrated school material.' },
+    religion: { ar: 'مصاحف وكتب دينية وعلوم قرآنية، للمطالعة والبحث.', en: 'Qurans, religious works and Qur’anic sciences for reading and reference.' },
+    history: { ar: 'تاريخ وحضارة وسير أعلام.', en: 'History, civilisation and biographies.' },
+    philosophy: { ar: 'فلسفة وفكر ونصوص أصلية ومترجمة.', en: 'Philosophy, thought, and original and translated texts.' },
+    selfdev: { ar: 'تنمية ذاتية وعلم نفس عملي.', en: 'Self-development and practical psychology.' },
+    medicine: { ar: 'طب وصحة ومراجع طبية.', en: 'Medicine, health and medical references.' },
+    science: { ar: 'علوم ورياضيات وكتب معرفية مبسطة ومتخصصة.', en: 'Science, mathematics and knowledge books.' },
+    language: { ar: 'معاجم وكتب لغة ونحو.', en: 'Dictionaries, language and grammar.' },
+    economy: { ar: 'اقتصاد وأعمال وإدارة.', en: 'Economics, business and management.' },
+    politics: { ar: 'سياسة وفكر سياسي.', en: 'Politics and political thought.' },
+    travel: { ar: 'رحلات وجغرافيا ووصف البلدان.', en: 'Travel, geography and descriptions of places.' },
+    cooking: { ar: 'كتب طبخ ومطبخ عربي وعالمي.', en: 'Cookbooks, Arabic and international.' },
+    general: { ar: 'كتب عامة متنوعة لا تنتمي لقسم واحد.', en: 'General books that fit no single section.' },
+    'en-all': { ar: 'كتب بالإنجليزية، من الكلاسيكيات إلى الحديث.', en: 'Books in English, from classics to recent titles.' },
+    'morocco-law': { ar: 'نصوص قانونية مغربية رسمية للقراءة والبحث.', en: 'Official Moroccan legal texts for reading and research.' },
+    'curated-world': { ar: 'كلاسيكيات عالمية مترجمة، من دوستويفسكي إلى همنغواي.', en: 'Translated world classics, from Dostoevsky to Hemingway.' },
+    'curated-arabic': { ar: 'أعمدة الرواية العربية في القرن العشرين.', en: 'The pillars of the twentieth-century Arabic novel.' },
+    'curated-nobel': { ar: 'أعمال نال أصحابها جائزة نوبل في الأدب.', en: 'Works by Nobel laureates in literature.' },
+    'curated-booker': { ar: 'روايات نالت جائزة بوكر.', en: 'Booker-winning novels.' },
+    'curated-film': { ar: 'حكايات قُرئت أولاً ثم شوهدت على الشاشة.', en: 'Stories read first, then seen on screen.' }
+  };
+
+  function shelfLine(id) {
+    var row = SHELF_LINE[id];
+    if (!row) return '';
+    return I.getLang() === 'ar' ? row.ar : row.en;
+  }
+
   function renderShelf(main, id) {
     main.innerHTML = '';
     var s = shelfById(id);
@@ -448,6 +484,8 @@
     var wrap = el('section', 'page');
     var head = el('div', 'results-head');
     head.appendChild(el('h1', 'results-title', shelfLabel(s)));
+    var line = shelfLine(id);
+    if (line) head.appendChild(el('p', 'shelf-line', line));
     head.appendChild(el('p', 'results-count', t('search.count', { n: (s.count || 0).toLocaleString(I.getLang() === 'ar' ? 'ar-MA' : 'en-US') })));
     wrap.appendChild(head);
     var grid = el('div', 'grid');
