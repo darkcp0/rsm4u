@@ -235,7 +235,7 @@
     var C = window.RSMcat;
     if (!C) return Promise.resolve([]);
     var files = C.bucketsFor(q, 4).map(function (b) { return C.qName(b); });
-    files.push('data/q/_top.json');
+    files.push('data/q/top.json');
     return Promise.all(files.map(function (f) {
       return fetch(f, { cache: 'force-cache' }).then(function (r) { return r.json(); }).catch(function () { return []; });
     })).then(function (res) { return C.search(q, res); });
