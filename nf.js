@@ -246,10 +246,21 @@
     opts = opts || {};
     if (!U) U = window.RSMnf._util;
     book.__strict = !!opts.strict;
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!U) U = window.RSMnf._util;
     var a = el('a', 'nf-card');
     a.href = '#/book/' + encodeURIComponent(book.id);
     a.setAttribute('data-id', book.id);
+    a.addEventListener('click', function (e) {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+      window.__nfPending = book;
+      if (!reduce && document.startViewTransition) {
+        e.preventDefault();
+        document.startViewTransition(function () {
+          location.hash = '#/book/' + encodeURIComponent(book.id);
+        });
+      }
+    });
     var artBox = art(book, 'nf-card-art');
     var badge = el('span', 'nf-card-tag');
     var readable = A && A.isReadable ? A.isReadable(book) : true;
@@ -569,9 +580,18 @@
   }
 
   /* ---------- the home page ---------- */
+  var homeScroll = 0;
+
   function renderHome(main) {
     var manifest = A.state.manifest || {};
     main.innerHTML = '';
+    /* Coming back from a book: put the reader back where they were. */
+    if (homeScroll > 0) {
+      var restore = homeScroll;
+      homeScroll = 0;
+      requestAnimationFrame(function () { window.scrollTo({ top: restore }); });
+      setTimeout(function () { window.scrollTo({ top: restore }); }, 260);
+    }
     renderHero(manifest, main);
 
     var rows = el('div', 'nf-rows');
@@ -616,6 +636,41 @@
       if (A.shelfById && !A.shelfById(r.id)) return;
       plan.push({ key: r.id, title: shelfLabel(r.id), lazy: function () { return shelfBooks(r.id, 18); }, more: '#/shelf/' + encodeURIComponent(r.id) });
     });
+
+    /* Infinite discovery: each time the reader nears the bottom, one more
+       shard is turned into one more row. Appending never moves the scroll. */
+    var shardQueue = (manifest.shards || []).map(function (x, i) { return i; });
+    var shardPos = 0;
+    var exhausted = false;
+    function appendMore() {
+      if (exhausted) return;
+      while (shardPos < shardQueue.length) {
+        var n = shardQueue[shardPos++];
+        A.loadShard(n).then(function (rows) {
+          var books = (rows || []).filter(function (b) { return b && b.id && !b.hidden && b.title; })
+            .sort(function (x, y) { return (y.downloads || 0) - (x.downloads || 0); })
+            .slice(0, 18);
+          if (books.length < 6) { appendMore(); return; }
+          var shelf = (books[0].genres && books[0].genres[0]) || '';
+          var label = shelf && A.genreLabel ? A.genreLabel(shelf) : s('more');
+          var shell = U.rowShell(label + ' · ' + s('more'), { more: shelf ? '#/shelf/' + encodeURIComponent(shelf) : '#/browse' });
+          rows.appendChild(shell.sec);
+          U.fillRow(shell.scroller, books, { strict: true });
+          if (shell.scroller.children.length < 4) shell.sec.remove();
+        }).catch(function () {});
+        return;
+      }
+      exhausted = true;
+    }
+    var sentinel = el('div');
+    sentinel.style.height = '1px';
+    rows.appendChild(sentinel);
+    if (typeof window.IntersectionObserver === 'function') {
+      var moreIO = new window.IntersectionObserver(function (en) {
+        if (en[0].isIntersecting) appendMore();
+      }, { rootMargin: '1200px' });
+      moreIO.observe(sentinel);
+    }
 
     plan.forEach(function (item) {
       var shell = U.rowShell(item.title, { more: item.more });
@@ -670,6 +725,14 @@
       })
       .catch(function () { return []; });
   }
+
+  /* The scroll position is kept whenever a book is opened from the homepage. */
+  document.addEventListener('click', function (e) {
+    var card = e.target.closest && e.target.closest('.nf-card, .card');
+    if (!card) return;
+    if (location.hash.indexOf('#/book/') === 0) return;
+    homeScroll = window.scrollY;
+  }, true);
 
   window.RSMnf.renderHome = renderHome;
 })();
@@ -921,10 +984,19 @@
   function renderTitle(main, id) {
     main.innerHTML = '';
     var page = el('div', 'nf-title-page');
-    var loading = el('div', 'nf-sec');
-    loading.appendChild(el('p', 'nf-note', s('searching')));
-    page.appendChild(loading);
     main.appendChild(page);
+
+    /* The card that was tapped already holds the record: paint from it now and
+       let the archive fill in the rest, so the page never shows a blank. */
+    var pending = window.__nfPending;
+    if (pending && pending.id === id) {
+      window.__nfPending = null;
+      paint(page, pending);
+    } else {
+      var loading = el('div', 'nf-sec');
+      loading.appendChild(el('p', 'nf-note', s('searching')));
+      page.appendChild(loading);
+    }
 
     A.resolveBook(id).then(function (book) {
       if (!book) {
@@ -937,6 +1009,7 @@
         page.appendChild(miss);
         return;
       }
+      if (pending && pending.id === book.id && page.querySelector('.nf-title-hero')) return;
       paint(page, book);
     }).catch(function () {
       page.innerHTML = '';

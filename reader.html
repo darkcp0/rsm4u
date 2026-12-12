@@ -361,7 +361,7 @@
                 document.getElementById('mode').textContent = '☰ عمودي';
                 imageFlow();
               };
-              if (want === 'pdf') openPdf(url, fallback); else openEpub(url, fallback);
+              if (want === 'pdf') openPdfEmbed(url); else openEpub(url, fallback);
             })
             .catch(imageFlow);
           return;
@@ -710,6 +710,31 @@
       if (typeof onFail === 'function') { onFail(); return; }
       fail('<p>ما قدرناش نحلو PDF فالمتصفح.</p><p><a href="' + url + '" target="_blank" rel="noopener">فتح الملف</a></p>');
     });
+  }
+
+  /* archive.org serves item files from node hosts without an
+     Access-Control-Allow-Origin header, so pdf.js (which needs to read the
+     bytes) can never open them. The browser's own PDF viewer can, because it
+     loads the file as a document rather than as data. */
+  function openPdfEmbed(url) {
+    mode = 'pdfembed';
+    pager.hidden = true;
+    document.getElementById('mode').textContent = '☰ عمودي';
+    stage.innerHTML = '';
+    var bar = document.createElement('div');
+    bar.className = 'embednote';
+    var a = document.createElement('a');
+    a.href = url;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = 'فتح PDF فالعارض · تحميل';
+    bar.appendChild(a);
+    stage.appendChild(bar);
+    var em = document.createElement('embed');
+    em.type = 'application/pdf';
+    em.src = url;
+    em.className = 'reader-frame';
+    stage.appendChild(em);
   }
 
   /* ---------- EPUB (epub.js) ---------- */

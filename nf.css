@@ -303,3 +303,13 @@ html[data-theme="light"] .nf-title-hero::before {
 .nf-suggest-row:hover, .nf-suggest-row:focus-visible { background: var(--panel-2); }
 .nf-suggest-row span { flex: 1 1 auto; font-size: 13.5px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nf-suggest-row small { color: var(--muted-dim); font-size: 11.5px; }
+
+/* card → title transition (View Transitions API, with the plain hash change as
+   the fallback) */
+::view-transition-old(root) { animation: nf-vt-out .18s ease-in both; }
+::view-transition-new(root) { animation: nf-vt-in .22s ease-out both; }
+@keyframes nf-vt-out { to { opacity: .25; transform: scale(.99); } }
+@keyframes nf-vt-in { from { opacity: .35; transform: scale(1.008); } }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none !important; }
+}
