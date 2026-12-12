@@ -23,6 +23,11 @@ jobs:
           node-version: '20'
       - name: Rebuild the catalogue from the Internet Archive
         run: node daily.mjs --root . --target 4000 --new 120
+      - name: Rights gate on comics
+        # No licence evidence in the item metadata means no full reader. The
+        # import writes the verdict; this step refuses to commit a catalogue
+        # where a blocked publisher, series or item is still readable.
+        run: node rights-check.mjs --root .
       - name: Commit the new catalogue
         run: |
           git config user.name "RSM4U catalogue bot"
