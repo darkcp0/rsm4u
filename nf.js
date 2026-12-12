@@ -266,15 +266,16 @@
   /* The typographic cover: title and author set on the panel, used whenever a
      cover is known blank or fails to load. */
   function typographic(box, book) {
+    var title = titleOf(book), author = String(book.author || '').trim();
+    if (!title) return false;
     box.classList.remove('is-loading');
-    var im = box.querySelector('img');
-    if (im) im.remove();
-    if (box.querySelector('.nf-card-fallback')) { box.setAttribute('data-cover', 'drawn'); return; }
-    var f = el('div', 'nf-card-fallback');
-    f.appendChild(el('strong', null, I.field ? I.field(book, 'title') : (book.title || '')));
-    if (book.author) f.appendChild(el('span', null, book.author));
-    box.appendChild(f);
-    box.setAttribute('data-cover', 'drawn');
+    if (box.querySelector('.nf-card-fallback')) return true;
+    var tones = ['crimson','blue','gold','plum','teal'];
+    var hash = Array.from(String(book.id || title)).reduce(function (a,c) { return (a*31+c.codePointAt(0))>>>0; },0);
+    var f = el('div','nf-card-fallback nf-jacket'); f.dataset.tone = tones[hash % tones.length];
+    f.appendChild(el('strong',null,title));
+    if (author) f.appendChild(el('span',null,author));
+    f.dir='auto'; box.appendChild(f); box.setAttribute('data-cover','drawn'); return true;
   }
 
   var coverObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(function (entries) {
@@ -288,64 +289,21 @@
 
   function art(book, cls) {
     var box = el('div', cls || 'nf-card-art');
-    var id = book.ident || book.id;
-    /* The build measured this cover as blank, so there is nothing to wait for:
-       draw the typographic cover immediately and never request the image. */
-    if (book.blank) { typographic(box, book); return box; }
-    var cover = coverOf(book);
-    if (!cover) { typographic(box, book); return box; }
-    var done = false;
-    var step = 0;
-    function fallback() {
-      if (done) return;
-      done = true;
-      /* The homepage only shows real covers: a card that would need a drawn
-         placeholder is removed instead of shown. */
-      /* A book whose cover was measured as blank still has a cover - the drawn
-         one - so it must not be dropped from a strict row. */
-      if (book.__strict && !book.__suggested && !book.blank) { var host = box.closest('.nf-card'); if (host) host.remove(); return; }
-      typographic(box, book);
-    }
-    box.classList.add('is-loading');
-    box.setAttribute('data-title', (I.field ? I.field(book, 'title') : (book.title || '')) || '');
-    var img = document.createElement('img');
-    img.loading = 'lazy';
-    img.decoding = 'async';
-    img.alt = '';
-    img.addEventListener('load', function () {
-      /* The archive answers a missing cover with a tiny stub, which loads fine
-         and would leave an empty box: treat it as a miss and go to page 1. */
-      if (!img.naturalWidth || img.naturalWidth < 40) { next(); return; }
-      if (step === 0 && cls === 'nf-title-art' && !box.getAttribute('data-blank-checked')) {
-        box.setAttribute('data-blank-checked', '1');
-        blankCover(img.src).then(function (isBlank) {
-          if (done) return;
-          if (isBlank) { next(); return; }
-          done = true;
-          box.classList.remove('is-loading');
-          box.setAttribute('data-cover', 'archive');
-        });
-        return;
-      }
-      done = true;
-      box.classList.remove('is-loading');
-      box.setAttribute('data-cover', step === 0 ? 'archive' : 'page');
-    });
-    img.addEventListener('error', next);
-    function next() {
-      if (done) return;
-      step++;
-      if (step === 1) { fallback(); return; }
-      fallback();
-    }
+    if (!typographic(box,book)) return box;
+    var cover = book.blank ? '' : String(book.cover || '');
+    if (!cover) return box;
     function start() {
-      box.appendChild(img);
-      if (book.preferPage && id) { step = 1; img.src = firstPage(id); }
-      else if (!cover) fallback();
-      else img.src = cover;
+      var img = new Image(); img.alt=''; img.decoding='async';
+      img.onload = function () {
+        if (!box.isConnected || img.naturalWidth < 42 || img.naturalHeight <= img.naturalWidth) return;
+        var drawn = box.querySelector('.nf-card-fallback');
+        if (drawn) drawn.replaceWith(img);
+        box.setAttribute('data-cover','source');
+      };
+      img.src=cover;
     }
     if (coverObserver && cls === 'nf-card-art') { box._loadArt = start; coverObserver.observe(box); }
-    else start();
+    else queueMicrotask(start);
     return box;
   }
 
@@ -475,7 +433,7 @@
 
   function fillRow(scroller, books, opts) {
     opts = opts || {};
-    var list = (books || []).filter(function (b) { return b && b.id && (A.isReadable(b) || b.playable && b.lang === 'ar' && b.humanQualityReviewed === true); });
+    var list = (books || []).filter(function (b) { return b && b.id && titleOf(b) && (A.isReadable(b) || b.playable && b.lang === 'ar' && b.humanQualityReviewed === true); });
     if (!list.length) { scroller.innerHTML = ''; scroller.appendChild(el('p', 'nf-note', s('noResults'))); return; }
     scroller.replaceChildren();
     var frag = document.createDocumentFragment();
@@ -874,11 +832,11 @@
       }
       if (U.ratingText(b.id)) meta.appendChild(el('span', 'nf-pill', U.ratingText(b.id)));
       paintActions(b);
-      var cover = b.blank ? '' : U.coverOf(b);
+      var cover = b.blank ? '' : b.cover || '';
       /* A measured-blank cover is not requested at all: the poster shows the
          title set as a cover instead. */
       var drawn = poster.querySelector('.nf-hero-drawn');
-      if (b.blank) {
+      if (!cover) {
         if (drawn) drawn.remove();
         pImg.removeAttribute('src');
         pImg.style.display = 'none';
@@ -891,7 +849,11 @@
         if (drawn) drawn.remove();
         pImg.style.display = '';
         pImg.src = cover;
-        pImg.onerror = function () { poster.style.display = 'none'; };
+        pImg.onerror = function () {
+          if (cands[index] !== b) return;
+          pImg.style.display='none';
+          var f=el('div','nf-hero-drawn'); f.appendChild(el('strong',null,U.titleOf(b))); if(b.author)f.appendChild(el('span',null,b.author)); poster.appendChild(f);
+        };
         pImg.onload = function () { poster.style.display = ''; };
       }
       /* The backdrop is the book's own cover, blurred and scaled by CSS. A
@@ -2084,44 +2046,29 @@
     /* --- local search --- */
     function run() {
       var seq = ++st.seq;
-      var needle = C.norm(st.q);
+      var needle = (C.searchFold || C.norm)(st.q);
       if (!needle) {
         count.textContent = '';
         grid.innerHTML = '';
         suggest.hidden = true;
         return;
       }
-      count.textContent = s('searching');
-      /* A single letter matches tens of thousands of titles and the letter
-         file is a megabyte, so the full search takes seconds. Paint the most
-         read matches straight from the small top file first, then let the
-         complete search replace them. Nothing sits blank while it waits. */
-      if (needle.length === 1) {
-        fetch('data/q/top.json', { cache: 'force-cache' })
-          .then(function (r) { return r.ok ? r.json() : []; })
-          .then(function (top) {
-            if (seq !== st.seq) return;
-            var quick = C.search(st.q, [top]).filter(keep);
-            if (!quick.length) return;
-            count.textContent = isAr() ? 'أشهر النتائج أولاً، ثم يكمل البحث' : 'Most read first, then the full search';
-            paint(quick);
-          })
-          .catch(function () {});
-      }
+      var local = (A.state.verifiedEditions || []).map(function (b) {
+        return [b.title,b.author,b.id,1,b.ar?'a':'e',C.shelfCode((b.genres || [])[0] || 'en-all'),'',0,'',0,1,0,[b.titleLatin,b.authorLatin,b.desc,(b.genres || []).join(' ')].filter(Boolean).join(' ')];
+      });
+      var early = C.search(st.q,[local]).filter(keep);
+      if (early.length) paint(early); else count.textContent = s('searching');
       A.doSearch(st.q).then(function (hits) {
         if (seq !== st.seq) return;
-        var kept = hits.filter(keep);
-        (A.state.verifiedEditions || []).forEach(function (b) {
-          if (C.norm(b.title + ' ' + b.author + ' ' + (b.desc || '') + ' ' + (b.genres || []).join(' ')).indexOf(needle) < 0) return;
-          var e=[b.title,b.author,b.id,1,b.ar?'a':'e',0,'',0,'',0,1]; if (keep(e)) kept.push(e);
-        });
+        var kept = C.search(st.q,[local,hits]).filter(keep);
         /* One wrong letter: widen to one-edit matches before saying nothing. */
-        if (kept.length < 6) {
+        if (!kept.length && needle.indexOf(' ') < 0 && needle.length >= 4) {
           var extra = fuzzy(hits.length ? hits : [], needle);
           if (!extra.length) {
             var buckets = C.bucketsFor(st.q, 4).map(function (b) { return C.qName(b); });
             Promise.all(buckets.map(function (f) { return fetch(f, { cache: 'force-cache' }).then(function (r) { return r.ok ? r.json() : []; }).catch(function () { return []; }); }))
               .then(function (files) {
+                if (seq !== st.seq) return;
                 var pool = [];
                 files.forEach(function (f) { pool = pool.concat(f || []); });
                 extra = fuzzy(pool, needle).filter(keep);
@@ -2173,7 +2120,7 @@
           }, 260);
         } else suggest.hidden = true;
         run();
-      }, 200);
+      }, 140);
     });
     input.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); clearTimeout(timer); st.q = input.value.trim(); suggest.hidden = true; run(); }
