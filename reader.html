@@ -277,7 +277,9 @@
       img.className = 'page-img';
       img.alt = '';
       img.onerror = function () {
-        if (page === 0 && !fellBack) { fellBack = true; openText(); }
+        if (page === 0 && !fellBack) { fellBack = true; openText(); return; }
+        fail('<p>' + (I.getLang() === 'ar' ? 'تعذّر تحميل هذه الصفحة. يمكنك إعادة المحاولة أو العودة إلى الكتاب.' : 'This page could not be loaded. You can try again or go back.') + '</p><p><button type="button" id="retry-scan">' + (I.getLang() === 'ar' ? 'إعادة المحاولة' : 'Try again') + '</button></p>' + backToBook());
+        document.getElementById('retry-scan').onclick = function () { img = null; show(page); };
       };
       wrap.appendChild(img);
       stage.appendChild(wrap);
