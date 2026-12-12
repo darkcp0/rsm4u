@@ -247,6 +247,34 @@
     });
   }
 
+  /* True when the image at this url is effectively blank: a white page, a
+     scanned sheet with one stray mark. Used on every surface, because one
+     white rectangle in a row of covers undoes the page. */
+  function blankCover(url) {
+    return new Promise(function (res) {
+      var im = new Image();
+      im.crossOrigin = 'anonymous';
+      im.onload = function () {
+        try {
+          var w = 32, h = 48, cv = document.createElement('canvas');
+          cv.width = w; cv.height = h;
+          var cx = cv.getContext('2d');
+          cx.drawImage(im, 0, 0, w, h);
+          var d = cx.getImageData(0, 0, w, h).data, n = w * h, sum = 0, sum2 = 0, flat = 0;
+          for (var i = 0; i < d.length; i += 4) {
+            var y = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
+            sum += y; sum2 += y * y;
+            if (y > 238 || y < 18) flat += 1;
+          }
+          var mean = sum / n, sd = Math.sqrt(Math.max(0, sum2 / n - mean * mean));
+          res(!(sd >= 16 && (flat / n) < 0.82));
+        } catch (e) { res(false); }
+      };
+      im.onerror = function () { res(false); };
+      im.src = url;
+    });
+  }
+
   /* Probe in parallel and keep the ones that have a real cover. */
   function withCovers(books, need) {
     var list = (books || []).slice(0, Math.max(need * 3, need + 12));
@@ -292,6 +320,17 @@
       /* The archive answers a missing cover with a tiny stub, which loads fine
          and would leave an empty box: treat it as a miss and go to page 1. */
       if (!img.naturalWidth || img.naturalWidth < 40) { next(); return; }
+      if (step === 0 && !box.getAttribute('data-blank-checked')) {
+        box.setAttribute('data-blank-checked', '1');
+        blankCover(img.src).then(function (isBlank) {
+          if (done) return;
+          if (isBlank) { next(); return; }
+          done = true;
+          box.classList.remove('is-loading');
+          box.setAttribute('data-cover', 'archive');
+        });
+        return;
+      }
       done = true;
       box.classList.remove('is-loading');
       box.setAttribute('data-cover', step === 0 ? 'archive' : 'page');
