@@ -23,7 +23,7 @@
    Usage: node daily.mjs [--root .] [--target 100000] [--new 400] [--mode auto]
 */
 import { readFile, writeFile, mkdir, readdir, readdirSync, rm, rename } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 /* Shelf classification lives in its own module so the rules can be read and
@@ -537,9 +537,18 @@ async function loadAudioItems(today) {
 const ACO_PATH = (() => {
   const direct = path.join(DATA, 'aco-verified.json');
   if (existsSync(direct)) return direct;
+  /* An upload can land under a numbered name; the biggest store wins. */
   try {
-    const alt = readdirSync(DATA).filter((f) => /aco-verified.*\.json$/.test(f)).sort()[0];
-    if (alt) return path.join(DATA, alt);
+    const alts = readdirSync(DATA).filter((f) => /aco-verified.*\.json$/.test(f));
+    let best = null, bestN = -1;
+    for (const f of alts) {
+      try {
+        const d = JSON.parse(readFileSync(path.join(DATA, f), 'utf8'));
+        const n = Array.isArray(d.volumes) ? d.volumes.length : 0;
+        if (n > bestN) { bestN = n; best = f; }
+      } catch (e) {}
+    }
+    if (best) return path.join(DATA, best);
   } catch (e) {}
   return direct;
 })();
