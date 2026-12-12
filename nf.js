@@ -990,18 +990,28 @@
     if (C.SHOW_ENGLISH_BOOKS && (manifest.stats && manifest.stats.verifiedTotal || 0) >= 5) plan.push({ key: 'newest', title: s('newest'), books: triples(manifest.newest), eager: true, more: '#/browse', strict: true });
     if (C.SHOW_ENGLISH_BOOKS && (manifest.stats && manifest.stats.verifiedTotal || 0) >= 5) plan.push({ key: 'picks', title: s('picks'), lazy: loadPicks, strict: true });
 
-    ROWS.forEach(function (r) {
-      if ((!C.SHOW_ENGLISH_BOOKS && /^(curated-|list-)/.test(r.id)) || ['medicine','religion','philosophy','en-all','comics','magazines'].indexOf(r.id) >= 0 || !A.shelfById || !A.shelfById(r.id)) return;
-      var available = manifest.stats && manifest.stats.verifiedShelves;
-      if (!available || (available[r.id] || 0) < 5) return;
-      plan.push({ key: r.id, title: shelfLabel(r.id), blurb: SHELF_BLURB[r.id] || '', lazy: function () { return shelfBooks(r.id, 60); }, more: '#/shelf/' + encodeURIComponent(r.id), strict: true });
-    });
-
-    if (C.SHOW_ENGLISH_BOOKS) ['en-all','comics','magazines','medicine','religion','philosophy'].forEach(function (id) {
-      var shelf = A.shelfById(id);
-      if (!shelf || !manifest.stats || !manifest.stats.verifiedShelves || (manifest.stats.verifiedShelves[id] || 0) < 5) return;
-      plan.push({ key: id, title: shelfLabel(id), blurb: I.getLang() === 'ar' ? SHELF_BLURB[id] : '',
-        more: '#/shelf/' + id, limit: 36, lazy: function () { return A.loadRange(shelf, 0, 54); } });
+    /* Every Arabic shelf that holds at least five verified records becomes its
+       own row, in reading order: the page is built from the catalogue, not from
+       a hand-written list, so a shelf that gains records appears on its own. */
+    var SHELF_ROWS = ['novels', 'stories', 'kids', 'religion', 'history', 'literature',
+      'poetry', 'philosophy', 'selfdev', 'medicine', 'science', 'language', 'economy',
+      'politics', 'cooking', 'travel', 'general', 'comics', 'magazines'];
+    var shelfCounts = (manifest.stats && manifest.stats.verifiedShelves) || {};
+    SHELF_ROWS.forEach(function (id) {
+      if ((shelfCounts[id] || 0) < 5) return;
+      var shelf = A.shelfById ? A.shelfById(id) : null;
+      if (!shelf) return;
+      plan.push({
+        key: id,
+        title: shelfLabel(id),
+        blurb: SHELF_BLURB[id] || '',
+        more: '#/shelf/' + encodeURIComponent(id),
+        lazy: function () {
+          return A.loadRange(shelf, 0, 60).then(function (rows) {
+            return (rows || []).filter(function (b) { return A.isReadable(b) || (b.src === 'aco' && b.iiif && b.iiif.n > 0); });
+          });
+        },
+      });
     });
 
     /* Infinite discovery: each time the reader nears the bottom, one more
