@@ -144,7 +144,10 @@
   }
 
   function updatePager() {
-    if (!total) { pager.hidden = true; return; }
+    /* A single page means the count was never really known (a failed manifest
+       read, a stray probe), so the pager stays hidden instead of claiming
+       "1 / 1" over a page that clearly has more. */
+    if (!total || total < 2) { pager.hidden = true; return; }
     posEl.textContent = (page + 1) + ' / ' + total;
     document.getElementById('prev').disabled = page === 0;
     document.getElementById('next').disabled = page >= total - 1;
@@ -341,6 +344,25 @@
     try { if (n > 1) localStorage.setItem('rsm4u.pages.' + id, String(n)); } catch (e) {}
   }
 
+  /* The page count, in the order that is most likely to be right: the item's
+     own metadata, then its IIIF manifest (which lists every canvas), and only
+     then a probe of the page images. Plenty of items carry no imagecount at
+     all, and the manifest is the only place that knows the real total. */
+  function iiifCount(b, attempt) {
+    return fetch('https://iiif.archive.org/iiif/3/' + encodeURIComponent(b.ident) + '/manifest.json', { cache: 'force-cache' })
+      .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+      .then(function (man) {
+        var n = (man && man.items && man.items.length) ||
+          (man && man.sequences && man.sequences[0] && man.sequences[0].canvases && man.sequences[0].canvases.length) || 0;
+        if (n < 2) throw new Error('no-canvases');
+        return n;
+      })
+      .catch(function () {
+        if ((attempt || 1) > 1) return 0;
+        return new Promise(function (res) { setTimeout(res, 700); }).then(function () { return iiifCount(b, 2); });
+      });
+  }
+
   function discoverPages(b) {
     var known = cachedPages(b.id || b.ident);
     if (known > 1) return Promise.resolve(known);
@@ -352,29 +374,28 @@
       })
       .catch(function () { return 0; })
       .then(function (n) {
-        if (n) return n;
-        return fetch('https://iiif.archive.org/iiif/3/' + encodeURIComponent(b.ident) + '/manifest.json', { cache: 'force-cache' })
-          .then(function (r) { return r.json(); })
-          .then(function (man) { return (man && man.items && man.items.length) || 0; })
-          .catch(function () { return 0; });
+        if (n >= 2) return n;
+        return iiifCount(b, 1);
       })
       .then(function (n) {
         if (n >= 2) return n;
         return probePages(b).then(function (count) {
-          if (count < 1) throw new Error('no-pages');
+          if (count < 2) throw new Error('no-pages');
           return count;
         });
       });
   }
 
   function probePages(b) {
-    var i = 0;
+    var i = 0, misses = 0;
     function step() {
-      if (i >= 400) return Promise.resolve(i);
+      /* Two failures in a row end the probe: one flaky page must not be read
+         as the end of the book. */
+      if (i >= 400 || misses >= 2) return Promise.resolve(i);
       return new Promise(function (resolve) {
         var probe = new Image();
-        probe.onload = function () { i++; resolve(step()); };
-        probe.onerror = function () { resolve(i); };
+        probe.onload = function () { i++; misses = 0; resolve(step()); };
+        probe.onerror = function () { misses++; resolve(step()); };
         probe.src = pageUrl(i);
       });
     }
