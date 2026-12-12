@@ -831,6 +831,7 @@ async function writeManifest(items, shelfNames, shards, extra) {
   for (const pass of [false, true]) {
     items.forEach((b, i) => {
       const shelf = shelfNames[i];
+      if (!rights.allowsReader(b)) return;
       if (!byShelf[shelf]) byShelf[shelf] = [];
       if (byShelf[shelf].length >= 6) return;
       if (!pass && b.blank) return;
@@ -846,16 +847,16 @@ async function writeManifest(items, shelfNames, shards, extra) {
   }).filter((s) => s.count > 0);
 
   const newest = [...items]
-    .filter((b) => (b.downloads || 0) >= 15 && !b.blank)
+    .filter((b) => rights.allowsReader(b) && !b.blank)
     .sort((a, b) => String(b.added || '').localeCompare(String(a.added || '')))
     .slice(0, 60)
-    .map((b) => [String(b.title || '').slice(0, 70), b.author || '', b.id]);
+    .map((b) => [String(b.title || '').slice(0, 70), b.author || '', b.id, b.cover || '', b.blank ? 'b' : '', b.src || 'ia', 1]);
   const popular = [...items]
-    .filter((b) => !b.blank)
+    .filter((b) => rights.allowsReader(b) && !b.blank)
     .sort((a, b) => (b.downloads || 0) - (a.downloads || 0))
     .slice(0, 80)
-    .map((b) => [String(b.title || '').slice(0, 70), b.author || '', b.id]);
-  const feat = items.find((b) => b.ar && !b.comic && b.title && b.author && !b.blank) || items[0];
+    .map((b) => [String(b.title || '').slice(0, 70), b.author || '', b.id, b.cover || '', b.blank ? 'b' : '', b.src || 'ia', 1]);
+  const feat = items.find((b) => b.legend && rights.allowsReader(b));
 
   const manifest = {
     v: 3,
@@ -1058,7 +1059,8 @@ async function main() {
 
   /* --- Moroccan law: the curated shelf, added after the budget so a cap on
          the harvest can never squeeze it out --- */
-  const lawItems = await loadLawItems(today);
+  const hiddenLawIds = new Set((await loadLawItems(today)).map((b) => b.id));
+  const lawItems = []; // The owner hid this shelf; keep its source data intact.
   const curatedLawIds = new Set(lawItems.map((b) => b.id));
   const lawById = new Map(items.map((b) => [b.id, b]));
   for (const b of lawItems) {
@@ -1097,7 +1099,7 @@ async function main() {
     const manual = JSON.parse(await readFile(path.join(ROOT, 'overrides.json'), 'utf8'));
     for (const b of manual.verifiedEditions || []) {
       if (rights.allowsReader(b) && !legendItems.some((x) => x.id === b.id)) {
-        legendItems.push({...b, legend:true, licence:b.rights.evidence, added:today});
+        legendItems.push({...b, legend:b.ar === true, manualVerified:true, licence:b.rights.evidence, added:today});
       }
     }
   } catch (e) { log('verified manual editions unavailable', e.message); }
@@ -1110,7 +1112,10 @@ async function main() {
       cur.author = b.author;
       cur.desc = b.desc || cur.desc;
       cur.descSrc = b.descSrc || cur.descSrc;
-      cur.legend = true;
+      cur.legend = b.legend === true;
+      cur.manualVerified = b.manualVerified === true;
+      if (b.pages) cur.pages = b.pages;
+      if (b.cover) cur.cover = b.cover;
       cur.readable = true;
       /* The renderer flag has to survive the merge: a title whose only image is
          a scanned title page must not fall back to that page. */
@@ -1283,15 +1288,18 @@ async function main() {
        clearance and he is in Morocco. Not "the archive lets you read it". Not an
        assumed collection membership. A record with no verified death year stays
        unreadable, however obvious it looks. */
-    if (b.metaOnly || b.audio || rights.knownTextBlock(b)) return null;
-    if (b.legend && currentLegendIds.has(b.id) && b.licence) return { status:'pd', evidence:String(b.licence) };
-    if (b.law && b.licence && b.evidence && /official text/i.test(String(b.licence))) {
-      return { status:'pd', evidence:String(b.evidence) };
-    }
-    // Author-only grants are not accepted: translators, editors and editions need review.
-    return null;
+    if (b.metaOnly || b.audio || b.law || hiddenLawIds.has(b.id) || rights.knownTextBlock(b)) return null;
+    if ((b.legend || b.manualVerified) && currentLegendIds.has(b.id) && b.licence) return { status:'pd', evidence:String(b.licence) };
+    const e = editions[b.ident || b.id];
+    if (!e || e.creditsChecked !== true || e.authorTermConfirmed !== true || !e.source || !e.evidence || !Number.isInteger(e.authorDeath) || e.authorDeath + 70 > new Date().getUTCFullYear() - 1) return null;
+    if (!e.editionLanguage || !e.originalLanguage || typeof e.translator !== 'string' || e.editor !== '' || e.adapter !== '') return null;
+    if (e.translator === '' && e.editionLanguage !== e.originalLanguage) return null;
+    if (e.translator !== '' && (e.translatorTermConfirmed !== true || !Number.isInteger(e.translatorDeath) || e.translatorDeath + 70 > new Date().getUTCFullYear() - 1)) return null;
+    return { status:'pd', evidence:String(e.evidence), source:String(e.source) };
   }
   let verified = 0;
+  let editions = {};
+  try { editions = JSON.parse(await readFile(path.join(DATA, 'edition-rights.json'), 'utf8')); } catch (e) { log('edition review map unavailable', e.message); }
   for (const b of items) {
     const v = rightsVerdict(b);
     if (v) {
@@ -1393,7 +1401,15 @@ async function main() {
   }));
   log('audio front', front.length, 'cards of', audioAll.length);
 
+  const verifiedShelves = {};
+  let verifiedTotal = 0;
+  for (let i = 0; i < items.length; i++) {
+    if (!rights.allowsReader(items[i])) continue;
+    verifiedTotal++;
+    verifiedShelves[shelfNames[i]] = (verifiedShelves[shelfNames[i]] || 0) + 1;
+  }
   const manifest = await writeManifest(items, shelfNames, shards, {
+    verifiedShelves, verifiedTotal,
     arabic: arabic.length,
     english: english.length,
     comics: comicList.length,
@@ -1403,6 +1419,7 @@ async function main() {
     lastRun: manifest.generatedAt,
     mode,
     books: items.length,
+    verifiedTotal, verifiedShelves,
     shelves: manifest.shelves.length,
     shards: shards.length,
     counts,
