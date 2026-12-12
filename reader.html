@@ -459,7 +459,24 @@
     });
   }
 
+  function openIiiF(b, iiif) {
+    var base = iiif.i.replace(/\/+$/, '') + '/';
+    if (base.indexOf('https://sites.dlib.nyu.edu/viewer/api/image/books/') !== 0) { noReader(); return; }
+    var n = parseInt(iiif.n, 10) || 0;
+    if (n < 1) { noReader(); return; }
+    var urls = [];
+    for (var k = 1; k <= n; k++) urls.push(base + k + '/full/1200,/0/default.jpg');
+    acoPages = urls; total = n; mode = 'image'; spread = false;
+    ['spread', 'mode', 'fontctl'].forEach(function (id) { var n2 = document.getElementById(id); if (n2) n2.style.display = 'none'; });
+    var count = document.createElement('div'); count.className = 'embednote';
+    count.textContent = (I.getLang() === 'ar' ? 'عدد الصفحات المصورة: ' : 'Scanned pages: ') + total;
+    stage.before(count);
+    show(Math.min(total - 1, resumeIndex(savedPos())));
+  }
+
   function openAco(b) {
+    var iiif = b.iiif && typeof b.iiif === 'object' ? b.iiif : null;
+    if (iiif && typeof iiif.m === 'string' && typeof iiif.i === 'string' && iiif.n > 0) { openIiiF(b, iiif); return; }
     var id = String(b.acoId || '');
     var base = 'https://sites.dlib.nyu.edu/viewer/api/';
     if (!/^\w+_aco\d+$/.test(id) || b.iiifManifest !== base+'presentation/books/'+id+'/manifest.json') { noReader(); return; }
