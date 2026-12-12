@@ -17,7 +17,7 @@
   var STR = {
     ar: {
       featured: 'مختار اليوم', read: 'اقرأ الآن', resume: 'متابعة القراءة', mylist: 'أضف لقائمتي',
-      inlist: 'في القائمة', suggested: 'مقترح لك', details: 'تفاصيل', more: 'عرض الكل', continueRow: 'متابعة القراءة',
+      inlist: 'في القائمة', suggested: 'مقترح لك', details: 'تفاصيل', more: 'عرض الكل', continueRow: 'متابعة القراءة', source: 'المصدر',
       newest: 'أضيف حديثاً', popular: 'الأكثر قراءة', trending: 'رائج عندك', picks: 'اختيارات المحرر', legends: 'الأساطير',
       yourList: 'قائمتي', searchTitle: 'بحث', searchPlaceholder: 'ابحث عن كتاب أو رواية أو مانجا…',
       all: 'الكل', cat: 'القسم', lang: 'اللغة', status: 'الحالة', author: 'المؤلف',
@@ -38,7 +38,7 @@
     },
     en: {
       featured: 'Picked today', read: 'Read now', resume: 'Continue', mylist: 'Add to My List',
-      inlist: 'In My List', suggested: 'Suggested', details: 'Details', more: 'See all', continueRow: 'Continue reading',
+      inlist: 'In My List', suggested: 'Suggested', details: 'Details', more: 'See all', continueRow: 'Continue reading', source: 'Source',
       newest: 'Newly added', popular: 'Most read', trending: 'Trending for you', picks: "Editor's picks", legends: 'Legends',
       yourList: 'My List', searchTitle: 'Search', searchPlaceholder: 'Search a book, a novel, manga…',
       all: 'All', cat: 'Category', lang: 'Language', status: 'Status', author: 'Author',
@@ -1619,12 +1619,15 @@
     cmpBtn.addEventListener('click', function () { compareSheet(book); });
     actions.appendChild(cmpBtn);
 
-    var archive = el('a', 'nf-btn is-ghost', s('archive'));
-    archive.href = book.details || ('https://archive.org/details/' + encodeURIComponent(book.ident || book.id));
-    archive.target = '_blank';
-    archive.rel = 'noopener';
-    actions.appendChild(archive);
     copy.appendChild(actions);
+    /* Provenance only: reading happens in the reader, so the source is a quiet
+       line at the foot of the copy, never a button next to اقرأ الآن. */
+    var src = el('a', 'nf-source', s('source'));
+    src.href = book.details || ('https://archive.org/details/' + encodeURIComponent(book.ident || book.id));
+    src.target = '_blank';
+    src.rel = 'noopener';
+    src.appendChild(document.createTextNode(' · ' + s('archive')));
+    copy.appendChild(src);
 
     var desc = el('p', 'nf-title-desc is-loading', s('searching'));
     copy.appendChild(desc);
