@@ -351,6 +351,7 @@
     a.appendChild(artBox);
     a.appendChild(el('div', 'nf-card-title', U.titleOf(book)));
     if (book.author) a.appendChild(el('div', 'nf-card-sub', book.author));
+    if (book.pages > 1) a.appendChild(el('div','nf-card-sub',num(book.pages)+' '+s('pages')));
     if (ratingText(book.id)) a.appendChild(el('div', 'nf-card-sub nf-card-rating', ratingText(book.id)));
     if (book.playable && book.audio) {
       var len = audioDuration(book.audio.d);
@@ -948,7 +949,9 @@
        own rows: it is the first thing anyone sees when the site loads. */
     if (A.shelfById('audio')) plan.push({ key: 'audio', title: s('audio'), more: '#/shelf/audio', lazy: function () { return audioFront; }, curated: true });
     plan.push({ key: 'legends', title: s('legends'), lazy: loadLegends, curated: true });
-    var checkedClassics = (C.SHOW_ENGLISH_BOOKS ? A.state.verifiedEditions || [] : []).filter(function(b) { return !b.ar && A.isReadable(b); });
+    var acoEditions = (A.state.verifiedEditions || []).filter(function(b){return b.src==='aco' && A.isReadable(b);});
+    if (acoEditions.length) plan.push({key:'arabic-heritage',title:isAr2()?'من التراث العربي':'Arabic heritage',books:acoEditions,curated:true,personal:true});
+    var checkedClassics = (C.SHOW_ENGLISH_BOOKS ? A.state.verifiedEditions || [] : []).filter(function(b) { return !b.ar && !b.isReference && A.isReadable(b); });
     var classicsRow = checkedClassics.length ? {key:'checked-classics',title:isAr2() ? 'روايات عالمية كلاسيكية' : 'Classic world novels',books:checkedClassics,curated:true} : null;
     var prog = U.progressOf ? null : null;
     var progress = window.RSMnf._util.progressOf;
@@ -1103,7 +1106,7 @@
     if (legendsCache) return legendsCache;
     legendsCache = loadHome().then(function (feed) {
       var row = (feed.rows || []).find(function (r) { return r.id === 'curated-legends'; });
-      var vetted = (A.state.verifiedEditions || []).filter(function (b) { return b.ar && A.isReadable(b); });
+      var vetted = (A.state.verifiedEditions || []).filter(function (b) { return b.ar && !b.isReference && A.isReadable(b); });
       if (row && row.items && row.items.length && row.rightsReviewed === true) return curatedBooks(row.items).then(function (books) { return vetted.concat(books.filter(function (b) { return !vetted.some(function (x) { return x.id === b.id; }); })); });
       return vetted;
     }).catch(function () { return []; });
