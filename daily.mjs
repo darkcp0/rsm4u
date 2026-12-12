@@ -542,11 +542,7 @@ const ACO_PATH = (() => {
     const alts = readdirSync(DATA).filter((f) => /aco-verified.*\.json$/.test(f));
     let best = null, bestN = -1;
     for (const f of alts) {
-      try {
-        const d = JSON.parse(readFileSync(path.join(DATA, f), 'utf8'));
-        const n = Array.isArray(d.volumes) ? d.volumes.length : 0;
-        if (n > bestN) { bestN = n; best = f; }
-      } catch (e) {}
+      try { const d = JSON.parse(readFileSync(path.join(DATA, f), 'utf8')); const n = Array.isArray(d.volumes) ? d.volumes.length : 0; if (n > bestN) { bestN = n; best = f; } } catch (e) {}
     }
     if (best) return path.join(DATA, best);
   } catch (e) {}
@@ -649,13 +645,7 @@ const TG_OWN_PATH = (() => {
     const alts = readdirSync(DATA).filter((f) => /(^|-)tg-own.*\.json$/.test(f));
     let best = null, bestN = -1;
     for (const f of alts) {
-      try {
-        const full = path.join(DATA, f);
-        const d = JSON.parse(readFileSync(full, 'utf8'));
-        if (!Array.isArray(d.posts)) continue;
-        const n = statSync(full).size;
-        if (n > bestN) { bestN = n; best = f; }
-      } catch (e) {}
+      try { const full = path.join(DATA, f); const d = JSON.parse(readFileSync(full, 'utf8')); if (!Array.isArray(d.posts)) continue; const n = statSync(full).size; if (n > bestN) { bestN = n; best = f; } } catch (e) {}
     }
     if (best) return path.join(DATA, best);
   } catch (e) {}
@@ -720,8 +710,12 @@ async function loadWikisource(today) {
   }
   const out = [];
   for (const w of (store && store.works) || []) {
-    if (!w || !w.id || !w.file) continue;
-    if (!existsSync(path.join(ROOT, w.file))) continue;
+    if (!w || !w.id) continue;
+    /* The work ships as ordered chunks, because a single file cannot go through
+       the upload path: 180 KB pieces cut on paragraph breaks, plus an index that
+       names the order. The reader loads the first and appends the next. */
+    const chunks = (w.chunks || []).filter((c) => c && existsSync(path.join(ROOT, c)));
+    if (!chunks.length) continue;
     out.push({
       id: w.id,
       src: 'wikisource',
@@ -730,7 +724,9 @@ async function loadWikisource(today) {
       lang: 'ar',
       ar: true,
       text: true,
-      file: w.file,
+      file: chunks[0],
+      wsChunks: chunks,
+      wsIndex: w.index || null,
       pages: w.pages || null,
       desc: w.attribution || undefined,
       descSrc: w.attribution ? 'the licence line required by the source' : undefined,
@@ -1813,8 +1809,6 @@ async function main() {
     }
   }
 
-  /* The verified picks per shelf, in a small file: the home builds one row per
-     shelf from this instead of pulling a shard to find readable records. */
   try {
     const picks = {};
     for (let i = 0; i < items.length; i++) {
@@ -1823,10 +1817,7 @@ async function main() {
       const sh = shelfNames[i];
       const arr = (picks[sh] = picks[sh] || []);
       if (arr.length >= 60) continue;
-      arr.push({
-        id: b.id, title: b.title || '', author: b.author || '', cover: b.cover || '',
-        src: b.src || '', pages: b.pages || 0, iiif: b.iiif || null, ar: !!b.ar,
-      });
+      arr.push({ id: b.id, title: b.title || '', author: b.author || '', cover: b.cover || '', src: b.src || '', pages: b.pages || 0, iiif: b.iiif || null, ar: !!b.ar });
     }
     await writeFile(path.join(DATA, 'shelf-picks.json'), JSON.stringify({ generatedAt: new Date().toISOString(), shelves: picks }));
     log('shelf picks', Object.keys(picks).length, 'shelves');
