@@ -1,0 +1,30 @@
+name: telegram-own-channel
+# The channel is the publishing tool: a post becomes a record. Incremental by
+# construction - the script drains the bot's updates and keeps a log keyed by
+# post id, so a run imports only posts it has not seen.
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Drain the channel's updates
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: node scripts/tg-sync.mjs --root . --channel EncyclopediaofSDB
+      - name: Commit what is new
+        run: |
+          git config user.name "rsm4u-bot"
+          git config user.email "bot@rsm4u.invalid"
+          git add data/tg-own.json data/tg-own-log.json data/files data/covers
+          git diff --cached --quiet || git commit -m "telegram: import new channel posts"
+          git pull --rebase --autostash
+          git push
