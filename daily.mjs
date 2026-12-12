@@ -42,6 +42,17 @@ async function getJson(url, tries = 4) {
   }
 }
 
+async function pool(items, worker, size = 20) {
+  const queue = items.slice();
+  const runners = Array.from({ length: Math.min(size, queue.length || 1) }, async () => {
+    while (queue.length) {
+      const item = queue.shift();
+      await worker(item);
+    }
+  });
+  await Promise.all(runners);
+}
+
 const clean = (s, n = 220) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
 const arabic = /[\u0600-\u06FF]/;
 
@@ -204,13 +215,14 @@ async function main() {
 
   const have = new Set(Object.keys(store.books));
   const docs = [];
-  const pages = Math.max(8, Math.ceil(TARGET / 500) * 3);
+  const pages = Math.max(6, Math.ceil(TARGET / 500) * 2);
   for (let p = 1; p <= pages; p++) {
     try {
       const got = await iaSearch({ sort: 'downloads desc', rows: 500, page: p });
       docs.push(...got);
       log('popular page', p, got.length);
       if (got.length < 500) break;
+      await sleep(400);
     } catch (e) { log('search failed page', p, e.message); }
   }
   /* targeted pulls so the fiction and children shelves are real, not leftovers */
