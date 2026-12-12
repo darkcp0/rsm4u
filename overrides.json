@@ -63,7 +63,9 @@
         ]
       },
       "manualFirst": true,
-      "pages": 158
+      "pages": 158,
+      "titleLatin": "The Broken Wings",
+      "authorLatin": "Kahlil Gibran"
     },
     {
       "id": "spiritsrebelliou00gibr_0",
@@ -88,7 +90,9 @@
           "https://www.wipo.int/wipolex/en/text/191413"
         ]
       },
-      "pages": 198
+      "pages": 198,
+      "titleLatin": "Spirits Rebellious",
+      "authorLatin": "Kahlil Gibran"
     },
     {
       "id": "abookoftearsmirt00gibr",
@@ -113,7 +117,9 @@
           "https://www.wipo.int/wipolex/en/text/191413"
         ]
       },
-      "pages": 262
+      "pages": 262,
+      "titleLatin": "A Tear and a Smile",
+      "authorLatin": "Kahlil Gibran"
     },
     {
       "id": "mobydickorwhale01melv",
@@ -139,7 +145,9 @@
           "https://www.wipo.int/wipolex/en/text/191413"
         ]
       },
-      "pages": 682
+      "pages": 682,
+      "titleLatin": "Moby Dick",
+      "authorLatin": "Herman Melville"
     },
     {
       "id": "treasureisland02stev",
@@ -165,7 +173,9 @@
           "https://www.wipo.int/wipolex/en/text/191413"
         ]
       },
-      "pages": 324
+      "pages": 324,
+      "titleLatin": "Treasure Island",
+      "authorLatin": "Robert Louis Stevenson"
     },
     {
       "id": "personalhistoryo001850dick",
@@ -191,7 +201,9 @@
           "https://www.wipo.int/wipolex/en/text/191413"
         ]
       },
-      "pages": 768
+      "pages": 768,
+      "titleLatin": "David Copperfield",
+      "authorLatin": "Charles Dickens"
     },
     {
       "id": "taleoftwocities03dick",
@@ -217,7 +229,9 @@
           "https://www.wipo.int/wipolex/en/text/191413"
         ]
       },
-      "pages": 318
+      "pages": 318,
+      "titleLatin": "A Tale of Two Cities",
+      "authorLatin": "Charles Dickens"
     },
     {
       "id": "timemachineinven00well",
@@ -243,7 +257,9 @@
           "https://www.wipo.int/wipolex/en/text/191413"
         ]
       },
-      "pages": 236
+      "pages": 236,
+      "titleLatin": "The Time Machine",
+      "authorLatin": "H. G. Wells"
     },
     {
       "id": "bub_gb_xZHv4CWgWaEC",
@@ -269,7 +285,9 @@
           "https://www.wipo.int/wipolex/en/text/191413"
         ]
       },
-      "pages": 154
+      "pages": 154,
+      "titleLatin": "Dr. Jekyll and Mr. Hyde",
+      "authorLatin": "Robert Louis Stevenson"
     }
   ]
 }
