@@ -482,5 +482,14 @@ a:focus-visible, button:focus-visible, [tabindex]:focus-visible, input:focus-vis
 
 /* The brand mark sits on its own dark tile, so it survives on a light page. */
 .wordmark { display: inline-flex; align-items: center; gap: 9px; }
-.wordmark-mark { width: 28px; height: 28px; border-radius: 8px; display: block; flex: 0 0 auto; }
-@media (max-width: 700px) { .wordmark-mark { width: 24px; height: 24px; border-radius: 7px; } }
+.wordmark-mark { width: 32px; height: 32px; display: block; flex: 0 0 auto; }
+
+
+.wordmark .brand-badge { display: block; width: 32px; height: 32px; object-fit: cover; border-radius: 8px; flex: none; background: #faf7f0; }
+@media (max-width: 720px) {
+  .wordmark .brand-badge { width: 28px; height: 28px; border-radius: 7px; }
+  .wordmark { font-size: 17px; gap: 6px; }
+  .shelf-card { gap: 9px; padding-inline: 10px; }
+  .shelf-arts .shelf-art { width: 26px; height: 40px; }
+  .shelf-meta strong { white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+}
