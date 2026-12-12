@@ -11,6 +11,24 @@
   var OL = 'https://openlibrary.org';
   var WIKI = 'https://en.wikipedia.org/w/api.php';
 
+  function cleanTitle(s) {
+    if (!s) return '';
+    var t = String(s);
+    t = t.replace(/\s*[:|\-–—]\s*Free Download, Borrow, and Streaming.*$/i, '');
+    t = t.replace(/\s*[:|\-–—]\s*Internet Archive.*$/i, '');
+    t = t.replace(/\bFree Download, Borrow, and Streaming\b/gi, '');
+    t = t.replace(/\bInternet Archive\b/gi, '');
+    t = t.replace(/\s*[:|\-–—]\s*Free Download\b.*$/i, '');
+    t = t.replace(/\[(?:microform|electronic resource|electronic text|text|sound recording|manuscript|electronic|cd-rom)[^\]]{0,40}\]/gi, '');
+    t = t.replace(/\((?:microform|electronic resource|electronic text)\)/gi, '');
+    var parts = t.split(/\s+[-–—]\s+/);
+    if (parts.length === 2) {
+      var a = parts[0].trim(), b = parts[1].trim();
+      var al = a.toLowerCase(), bl = b.toLowerCase();
+      if (al === bl || al.indexOf(bl) === 0 || bl.indexOf(al) === 0) t = a.length >= b.length ? a : b;
+    }
+    return t.replace(/\s{2,}/g, ' ').replace(/^[\s:;,.\-–—]+/, '').replace(/[\s:;,.\-–—]+$/, '').trim();
+  }
   var state = {
     books: {},
     shelves: [],
@@ -87,6 +105,7 @@
       L ? L.list() : Promise.resolve([])
     ]).then(function (res) {
       state.books = res[0].books || {};
+      Object.keys(state.books).forEach(function (k) { var bb = state.books[k]; if (bb && bb.title) bb.title = cleanTitle(bb.title); });
       state.shelves = res[0].shelves || [];
       state.overrides = res[1] || { items: [] };
       state.meta = res[2] || {};
