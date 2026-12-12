@@ -95,6 +95,24 @@
   var chunks = null;
   var fellBack = false;
 
+  function cleanTitle(s) {
+    if (!s) return '';
+    var t = String(s);
+    t = t.replace(/\s*[:|\-–—]\s*Free Download, Borrow, and Streaming.*$/i, '');
+    t = t.replace(/\s*[:|\-–—]\s*Internet Archive.*$/i, '');
+    t = t.replace(/\bFree Download, Borrow, and Streaming\b/gi, '');
+    t = t.replace(/\bInternet Archive\b/gi, '');
+    t = t.replace(/\s*[:|\-–—]\s*Free Download\b.*$/i, '');
+    t = t.replace(/\[(?:microform|electronic resource|electronic text|text|sound recording|manuscript|electronic|cd-rom)[^\]]{0,40}\]/gi, '');
+    t = t.replace(/\((?:microform|electronic resource|electronic text)\)/gi, '');
+    var parts = t.split(/\s+[-–—]\s+/);
+    if (parts.length === 2) {
+      var a = parts[0].trim(), b = parts[1].trim();
+      var al = a.toLowerCase(), bl = b.toLowerCase();
+      if (al === bl || al.indexOf(bl) === 0 || bl.indexOf(al) === 0) t = a.length >= b.length ? a : b;
+    }
+    return t.replace(/\s{2,}/g, ' ').replace(/^[\s:;,.\-–—]+/, '').replace(/[\s:;,.\-–—]+$/, '').trim();
+  }
   function setTitle(main, sub) {
     titleEl.textContent = main || 'RSM4U';
     if (sub) { var s = document.createElement('small'); s.textContent = sub; titleEl.appendChild(s); }
@@ -240,7 +258,7 @@
       var b = data.books && data.books[id];
       if (!b) throw new Error('missing');
       book = b;
-      setTitle(b.title, b.author || '');
+      setTitle(cleanTitle(b.title), cleanTitle(b.author || ''));
       document.getElementById('back-link').href = 'index.html#/book/' + encodeURIComponent(id);
       var known = cachedPages(b.id || b.ident);
       if (known > 1) {
@@ -314,7 +332,7 @@
   function openLocal() {
     L.get(id).then(function (rec) {
       if (!rec || !rec.file) throw new Error('missing');
-      setTitle(rec.title, rec.author || '');
+      setTitle(cleanTitle(rec.title), cleanTitle(rec.author || ''));
       document.getElementById('back-link').href = 'index.html#/book/' + encodeURIComponent(id);
       var url = URL.createObjectURL(rec.file);
       if (rec.format === 'pdf') {
