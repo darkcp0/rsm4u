@@ -734,7 +734,12 @@
     em.type = 'application/pdf';
     em.src = url;
     em.className = 'reader-frame';
+    em.style.width = '100%';
+    em.style.height = 'calc(100vh - 96px)';
+    em.style.background = '#111';
     stage.appendChild(em);
+    pager.hidden = true;
+    setTimeout(function () { pager.hidden = true; }, 400);
   }
 
   /* ---------- EPUB (epub.js) ---------- */
