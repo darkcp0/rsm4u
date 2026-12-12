@@ -1021,18 +1021,20 @@
 
     /* author tally across the rows rendered so far on this page */
     var pageAuthors = {};
-    plan.push({ key: 'popular', title: s('popular'), books: triples(manifest.popular), eager: true, more: '#/search', strict: true });
-    plan.push({ key: 'newest', title: s('newest'), books: triples(manifest.newest), eager: true, more: '#/browse', strict: true });
-    plan.push({ key: 'picks', title: s('picks'), lazy: loadPicks, strict: true });
+    if ((manifest.stats && manifest.stats.verifiedTotal || 0) >= 5) plan.push({ key: 'popular', title: s('popular'), books: triples(manifest.popular), eager: true, more: '#/search', strict: true });
+    if ((manifest.stats && manifest.stats.verifiedTotal || 0) >= 5) plan.push({ key: 'newest', title: s('newest'), books: triples(manifest.newest), eager: true, more: '#/browse', strict: true });
+    if ((manifest.stats && manifest.stats.verifiedTotal || 0) >= 5) plan.push({ key: 'picks', title: s('picks'), lazy: loadPicks, strict: true });
 
     ROWS.forEach(function (r) {
       if (r.id === 'medicine' || r.id === 'religion' || !A.shelfById || !A.shelfById(r.id)) return;
+      var available = manifest.stats && manifest.stats.verifiedShelves;
+      if (!available || (available[r.id] || 0) < 5) return;
       plan.push({ key: r.id, title: shelfLabel(r.id), blurb: SHELF_BLURB[r.id] || '', lazy: function () { return shelfBooks(r.id, 60); }, more: '#/shelf/' + encodeURIComponent(r.id), strict: true });
     });
 
     ['medicine', 'religion'].forEach(function (id) {
       var shelf = A.shelfById(id);
-      if (!shelf) return;
+      if (!shelf || !manifest.stats || !manifest.stats.verifiedShelves || (manifest.stats.verifiedShelves[id] || 0) < 5) return;
       plan.push({ key: id, title: shelfLabel(id), blurb: I.getLang() === 'ar' ? SHELF_BLURB[id] : '',
         more: '#/shelf/' + id, limit: 36, lazy: function () { return A.loadRange(shelf, 0, 54); } });
     });
@@ -1074,7 +1076,7 @@
     var busy = false;
     function maybeMore() {
       if (!rows.isConnected) { window.removeEventListener('scroll', maybeMore); return; }
-      if (busy || exhausted) return;
+      if (busy || exhausted || !manifest.stats || !(manifest.stats.verifiedTotal >= 100)) return;
       var near = window.scrollY + window.innerHeight > document.body.scrollHeight - 1400;
       if (!near) return;
       busy = true;
