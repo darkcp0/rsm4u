@@ -986,18 +986,18 @@
 
     /* author tally across the rows rendered so far on this page */
     var pageAuthors = {};
-    if ((manifest.stats && manifest.stats.verifiedTotal || 0) >= 5) plan.push({ key: 'popular', title: s('popular'), books: triples(manifest.popular), eager: true, more: '#/search', strict: true });
-    if ((manifest.stats && manifest.stats.verifiedTotal || 0) >= 5) plan.push({ key: 'newest', title: s('newest'), books: triples(manifest.newest), eager: true, more: '#/browse', strict: true });
-    if ((manifest.stats && manifest.stats.verifiedTotal || 0) >= 5) plan.push({ key: 'picks', title: s('picks'), lazy: loadPicks, strict: true });
+    if (C.SHOW_ENGLISH_BOOKS && (manifest.stats && manifest.stats.verifiedTotal || 0) >= 5) plan.push({ key: 'popular', title: s('popular'), books: triples(manifest.popular), eager: true, more: '#/search', strict: true });
+    if (C.SHOW_ENGLISH_BOOKS && (manifest.stats && manifest.stats.verifiedTotal || 0) >= 5) plan.push({ key: 'newest', title: s('newest'), books: triples(manifest.newest), eager: true, more: '#/browse', strict: true });
+    if (C.SHOW_ENGLISH_BOOKS && (manifest.stats && manifest.stats.verifiedTotal || 0) >= 5) plan.push({ key: 'picks', title: s('picks'), lazy: loadPicks, strict: true });
 
     ROWS.forEach(function (r) {
-      if (['medicine','religion','philosophy','en-all','comics','magazines'].indexOf(r.id) >= 0 || !A.shelfById || !A.shelfById(r.id)) return;
+      if ((!C.SHOW_ENGLISH_BOOKS && /^(curated-|list-)/.test(r.id)) || ['medicine','religion','philosophy','en-all','comics','magazines'].indexOf(r.id) >= 0 || !A.shelfById || !A.shelfById(r.id)) return;
       var available = manifest.stats && manifest.stats.verifiedShelves;
       if (!available || (available[r.id] || 0) < 5) return;
       plan.push({ key: r.id, title: shelfLabel(r.id), blurb: SHELF_BLURB[r.id] || '', lazy: function () { return shelfBooks(r.id, 60); }, more: '#/shelf/' + encodeURIComponent(r.id), strict: true });
     });
 
-    ['en-all','comics','magazines','medicine','religion','philosophy'].forEach(function (id) {
+    if (C.SHOW_ENGLISH_BOOKS) ['en-all','comics','magazines','medicine','religion','philosophy'].forEach(function (id) {
       var shelf = A.shelfById(id);
       if (!shelf || !manifest.stats || !manifest.stats.verifiedShelves || (manifest.stats.verifiedShelves[id] || 0) < 5) return;
       plan.push({ key: id, title: shelfLabel(id), blurb: I.getLang() === 'ar' ? SHELF_BLURB[id] : '',
@@ -1054,7 +1054,7 @@
     loadHome().then(function (feed) {
       if (!rows.isConnected) return;
       var curated = (feed.rows || []).filter(function (r) {
-        return r && (C.SHOW_ENGLISH_BOOKS || !/^(novel-|curated-world|list-)/.test(r.id)) && r.id !== 'curated-legends' && r.items && r.items.length && (r.curated || /^(curated-|novel-)/.test(String(r.id)));
+        return r && (C.SHOW_ENGLISH_BOOKS || !/^(novel-|curated-|list-)/.test(r.id)) && r.id !== 'curated-legends' && r.items && r.items.length && (r.curated || /^(curated-|novel-)/.test(String(r.id)));
       }).map(function (r) {
         return { key: r.id, title: I.getLang() === 'ar' ? (r.ar || r.en) : (r.en || r.ar),
           blurb: I.getLang() === 'ar' ? SHELF_BLURB[r.id] || '' : '', curated: true,
