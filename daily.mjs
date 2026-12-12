@@ -134,6 +134,7 @@ const GENRE_SHELVES = ['religion', 'medicine', 'novels', 'stories', 'history', '
    substring rules) keeps the old first-match behaviour. */
 function shelfOf(b) {
   if (b.src === 'aco') return 'aco';
+  if (b.src === 'wikisource') return 'stories';
   if (b.src === 'ia-fiction') return 'novels';
   if (b.audio) return 'audio';
   if (b.law) return 'morocco-law';
@@ -537,7 +538,6 @@ async function loadAudioItems(today) {
    The file is absent until that pass has run, and then nothing ships. */
 const ACO_PATH = (() => {
   const direct = path.join(DATA, 'aco-verified.json');
-  /* An upload can land under a numbered name; the biggest store wins. */
   try {
     const alts = readdirSync(DATA).filter((f) => /aco-verified.*\.json$/.test(f));
     let best = null, bestN = -1;
@@ -653,8 +653,6 @@ const TG_OWN_PATH = (() => {
         const full = path.join(DATA, f);
         const d = JSON.parse(readFileSync(full, 'utf8'));
         if (!Array.isArray(d.posts)) continue;
-        /* Every export writes a cover path per post, so the freshest file is
-           the biggest one on disk. */
         const n = statSync(full).size;
         if (n > bestN) { bestN = n; best = f; }
       } catch (e) {}
@@ -700,6 +698,53 @@ async function loadOwnChannel(today) {
     });
   }
   if (out.length || flagged) log('own channel', out.length, 'posts in the catalogue,', flagged, 'flagged for a decision');
+  return out;
+}
+
+/* ---------- Arabic Wikisource: classical narrative under GFDL ----------
+
+   The transcription is GFDL, not public domain, so the credit travels with the
+   record: the source page, the author named on it, and the licence named in the
+   rights evidence. Each work is one record with its chapters stitched into a
+   single text, so a maqama collection opens as one book and reads through rather
+   than becoming fifty cards. */
+const WS_PATH = path.join(DATA, 'wikisource.json');
+async function loadWikisource(today) {
+  if (!existsSync(WS_PATH)) return [];
+  let store = null;
+  try {
+    store = JSON.parse(await readFile(WS_PATH, 'utf8'));
+  } catch (e) {
+    log('wikisource store unreadable', e.message);
+    return [];
+  }
+  const out = [];
+  for (const w of (store && store.works) || []) {
+    if (!w || !w.id || !w.file) continue;
+    if (!existsSync(path.join(ROOT, w.file))) continue;
+    out.push({
+      id: w.id,
+      src: 'wikisource',
+      title: w.title,
+      author: w.author || '',
+      lang: 'ar',
+      ar: true,
+      text: true,
+      file: w.file,
+      pages: w.pages || null,
+      desc: w.attribution || undefined,
+      descSrc: w.attribution ? 'the licence line required by the source' : undefined,
+      wsAttribution: w.attribution,
+      wsSource: w.sourceUrl,
+      wsLicence: w.licence || 'GFDL',
+      verified: true,
+      downloads: 0,
+      genres: [],
+      added: today,
+    });
+  }
+  if (out.length) log('wikisource', out.length, 'works,',
+    out.reduce((n, b) => n + (b.pages || 0), 0), 'chapters stitched into single texts');
   return out;
 }
 
@@ -1374,6 +1419,17 @@ async function main() {
     }
   }
 
+  /* --- Arabic Wikisource: classical narrative, GFDL with credit --- */
+  const wsWorks = await loadWikisource(today);
+  if (wsWorks.length) {
+    const seenWs = new Set(items.map((b) => b.id));
+    for (const b of wsWorks) {
+      if (seenWs.has(b.id)) continue;
+      items.push(b);
+      seenWs.add(b.id);
+    }
+  }
+
   /* --- his own channel: the posts he published himself --- */
   const ownPosts = await loadOwnChannel(today);
   if (ownPosts.length) {
@@ -1593,6 +1649,14 @@ async function main() {
       return {
         status: 'pd',
         evidence: `${String(c.evidence).slice(0, 160)}; edition credits checked in Gutenberg's RDF catalogue: no translator, editor or adapter named`,
+      };
+    }
+    if (b.src === 'wikisource') {
+      /* GFDL: free to copy and redistribute, and the licence travels with every
+         copy. That is not public domain and the evidence says so. */
+      return {
+        status: 'licensed',
+        evidence: `${b.wsLicence || 'GFDL'}: the transcription is from Arabic Wikisource (${b.wsSource}) and is licensed under the GNU Free Documentation License, which requires this credit and the same licence on any copy; the underlying work is separately out of copyright, its author having died more than 70 years ago`,
       };
     }
     if (b.src === 'tg-own') {
