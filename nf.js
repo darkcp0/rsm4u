@@ -18,7 +18,7 @@
     ar: {
       featured: 'مختار اليوم', read: 'اقرأ الآن', resume: 'كمل القراءة', mylist: 'أضف لقائمتي',
       inlist: 'فالقائمة', details: 'تفاصيل', more: 'عرض الكل', continueRow: 'كمل القراءة',
-      newest: 'أضيف حديثاً', popular: 'الأكثر قراءة', trending: 'رائج عندك', picks: 'اختيارات المحرر',
+      newest: 'أضيف حديثاً', popular: 'الأكثر قراءة', trending: 'رائج عندك', picks: 'اختيارات المحرر', legends: 'الأساطير',
       yourList: 'قائمتي', searchTitle: 'بحث', searchPlaceholder: 'قلب على كتاب، رواية، مانجا…',
       all: 'الكل', cat: 'القسم', lang: 'اللغة', status: 'الحالة', author: 'المؤلف',
       arabic: 'عربي', english: 'إنجليزي', free: 'متاح للقراءة', metaOnly: 'بطاقة فقط',
@@ -39,7 +39,7 @@
     en: {
       featured: 'Picked today', read: 'Read now', resume: 'Continue', mylist: 'Add to My List',
       inlist: 'In My List', details: 'Details', more: 'See all', continueRow: 'Continue reading',
-      newest: 'Newly added', popular: 'Most read', trending: 'Trending for you', picks: "Editor's picks",
+      newest: 'Newly added', popular: 'Most read', trending: 'Trending for you', picks: "Editor's picks", legends: 'Legends',
       yourList: 'My List', searchTitle: 'Search', searchPlaceholder: 'Search a book, a novel, manga…',
       all: 'All', cat: 'Category', lang: 'Language', status: 'Status', author: 'Author',
       arabic: 'Arabic', english: 'English', free: 'Free to read', metaOnly: 'Metadata only',
@@ -201,6 +201,9 @@
     function fallback() {
       if (done) return;
       done = true;
+      /* The homepage only shows real covers: a card that would need a drawn
+         placeholder is removed instead of shown. */
+      if (book.__strict) { var host = box.closest('.nf-card'); if (host) host.remove(); return; }
       var im = box.querySelector('img');
       if (im) im.remove();
       if (box.querySelector('.nf-card-fallback')) return;
@@ -241,6 +244,8 @@
   var U = null;
   function nfCard(book, opts) {
     opts = opts || {};
+    if (!U) U = window.RSMnf._util;
+    book.__strict = !!opts.strict;
     if (!U) U = window.RSMnf._util;
     var a = el('a', 'nf-card');
     a.href = '#/book/' + encodeURIComponent(book.id);
@@ -318,11 +323,11 @@
   }
 
   /* Fill a row's scroller once its items are known. */
-  function fillRow(scroller, books) {
+  function fillRow(scroller, books, opts) {
     scroller.innerHTML = '';
     if (!books || !books.length) { scroller.appendChild(el('p', 'nf-note', s('noResults'))); return; }
     var frag = document.createDocumentFragment();
-    books.forEach(function (b) { if (b && b.id) frag.appendChild(nfCard(b)); });
+    books.forEach(function (b) { if (b && b.id) frag.appendChild(nfCard(b, opts)); });
     scroller.appendChild(frag);
   }
 
@@ -602,7 +607,8 @@
       });
     }
 
-    plan.push({ key: 'popular', title: s('popular'), books: triples(manifest.popular), eager: true, more: '#/search' });
+    plan.push({ key: 'legends', title: s('legends'), lazy: loadLegends, strict: true });
+    plan.push({ key: 'popular', title: s('popular'), books: triples(manifest.popular), eager: true, more: '#/search', strict: true });
     plan.push({ key: 'newest', title: s('newest'), books: triples(manifest.newest), eager: true, more: '#/browse' });
     plan.push({ key: 'picks', title: s('picks'), lazy: loadPicks });
 
@@ -614,7 +620,7 @@
     plan.forEach(function (item) {
       var shell = U.rowShell(item.title, { more: item.more });
       rows.appendChild(shell.sec);
-      if (item.books && item.books.length) { U.fillRow(shell.scroller, item.books); return; }
+      if (item.books && item.books.length) { U.fillRow(shell.scroller, item.books, { strict: item.strict }); return; }
       shell.scroller.appendChild(U.skeletonRow(8));
       var load = item.lazy || function () { return Promise.resolve([]); };
       var io = null;
@@ -623,7 +629,7 @@
         shell.scroller.setAttribute('data-loaded', '1');
         load().then(function (books) {
           if (!books || !books.length) { shell.sec.remove(); return; }
-          U.fillRow(shell.scroller, books.slice(0, 18));
+          U.fillRow(shell.scroller, books.slice(0, 18), { strict: item.strict });
         }).catch(function () { shell.sec.remove(); });
       }
       if (typeof window.IntersectionObserver === 'function') {
@@ -633,6 +639,23 @@
         io.observe(shell.sec);
       } else run();
     });
+  }
+
+  /* الأساطير: the hand-curated famous-works row, straight from overrides.json. */
+  var legendsCache = null;
+  function loadLegends() {
+    if (legendsCache) return Promise.resolve(legendsCache);
+    return fetch('overrides.json', { cache: 'no-cache' })
+      .then(function (r) { return r.json(); })
+      .then(function (o) {
+        var ids = (o && o.legends) || [];
+        return Promise.all(ids.slice(0, 24).map(function (id) { return A.resolveBook(id).catch(function () { return null; }); }));
+      })
+      .then(function (list) {
+        legendsCache = (list || []).filter(function (b) { return b && !b.hidden; });
+        return legendsCache;
+      })
+      .catch(function () { return []; });
   }
 
   /* Editor's picks: hand-picked identifiers in overrides.json. */
