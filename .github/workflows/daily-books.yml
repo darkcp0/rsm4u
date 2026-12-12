@@ -58,6 +58,14 @@ jobs:
           echo "data/covers: $(ls data/covers | wc -l) files, data/books: $(ls data/books | wc -l) files"
           du -sh data/covers data/books
 
+      - name: Import the Telegram export
+        # The extractor uploads incoming/telegram-export.json and dispatches this
+        # workflow. The importer merges into data/telegram.json by post id, so a
+        # later export holding only the 100 hosted picks upgrades those records
+        # instead of replacing the 2,500 link-outs already there.
+        if: ${{ hashFiles('incoming/telegram-export.json') != '' }}
+        run: node scripts/telegram.mjs --root . --input incoming/telegram-export.json
+
       - name: Build the sharded catalogue
         # auto = full when data/manifest.json is missing, else incremental.
         run: node daily.mjs --root . --mode "${{ github.event.inputs.mode || 'auto' }}" --target 205000 --new 12000
