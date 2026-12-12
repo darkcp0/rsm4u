@@ -1,12 +1,12 @@
 {
- "lastRun": "2026-12-12T15:26:14.908Z",
+ "lastRun": "2026-12-12T15:38:27.346Z",
  "mode": "full",
- "books": 177422,
+ "books": 177418,
  "shelves": 20,
  "shards": 89,
  "counts": {
   "novels": 3669,
-  "stories": 2289,
+  "stories": 2290,
   "kids": 2860,
   "religion": 37769,
   "morocco-law": 21,
@@ -24,9 +24,9 @@
   "travel": 807,
   "general": 74980,
   "comics": 199,
-  "en-all": 28470
+  "en-all": 28465
  },
- "searchIndexBytes": 16783906,
+ "searchIndexBytes": 16783604,
  "videos": 242,
  "sources": [
   "Internet Archive — Arabic texts (free to read, no lending)",
