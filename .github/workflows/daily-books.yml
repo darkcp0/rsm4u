@@ -36,6 +36,28 @@ jobs:
         with:
           node-version: '20'
 
+      - name: Unpack incoming Telegram covers and books
+        # The extractor drops zips in two folders at the repo root:
+        #   incoming/covers/*.zip  cover images  -> data/covers  (served, not hosted elsewhere)
+        #   incoming/books/*.zip   the ~100 PDFs the user picked -> data/books (read in the site reader)
+        # Both are unpacked flat (unzip -j) and the zips are deleted, so the
+        # repository never carries both an archive and its contents.
+        run: |
+          mkdir -p data/covers data/books
+          shopt -s nullglob nocaseglob
+          nc=0; nb=0
+          for z in incoming/covers/*.zip; do
+            unzip -o -j "$z" -d data/covers/ '*.jpg' '*.jpeg' '*.png' '*.webp' >/dev/null || true
+            rm -f "$z"; nc=$((nc+1))
+          done
+          for z in incoming/books/*.zip; do
+            unzip -o -j "$z" -d data/books/ '*.pdf' >/dev/null || true
+            rm -f "$z"; nb=$((nb+1))
+          done
+          echo "unpacked $nc cover zip(s) and $nb book zip(s)"
+          echo "data/covers: $(ls data/covers | wc -l) files, data/books: $(ls data/books | wc -l) files"
+          du -sh data/covers data/books
+
       - name: Build the sharded catalogue
         # auto = full when data/manifest.json is missing, else incremental.
         run: node daily.mjs --root . --mode "${{ github.event.inputs.mode || 'auto' }}" --target 205000 --new 12000
