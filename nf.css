@@ -454,6 +454,8 @@ a:focus-visible, button:focus-visible, [tabindex]:focus-visible, input:focus-vis
   .nf-hero { padding: 10px 14px 14px; }
   .nf-hero-inner { gap: 12px; align-items: center; }
   .nf-hero-poster { width: 96px; border-radius: 10px; }
+  /* the copy's 460px flex basis is a width on desktop and a height here */
+  .nf-hero-copy { flex: 0 0 auto; }
   .nf-hero h1 { font-size: 19px; line-height: 1.16; margin: 6px 0 0; }
   .nf-hero-sub { display: none; }
   .nf-hero-meta { font-size: 11.5px; margin-top: 6px; gap: 7px; }
