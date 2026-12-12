@@ -566,23 +566,46 @@
     }).catch(function () { return []; });
   }
 
-  /* A short personal row must not read as an empty shelf. The gap is filled
-     with recommendations, each labelled "مقترح لك", so the row reads as full
-     without pretending those titles are the reader's own. */
-  function topUpPersonal(books, pool, want) {
-    want = want || 12;
-    var out = (books || []).slice();
-    if (out.length >= want || !pool || !pool.length) return out;
-    var have = {};
-    out.forEach(function (b) { if (b && b.id) have[b.id] = 1; });
-    for (var i = 0; i < pool.length && out.length < want; i++) {
-      var b = pool[i];
-      if (!b || !b.id || have[b.id]) continue;
-      have[b.id] = 1;
-      var cover = b.cover || (b.src && b.src !== 'ia' ? '' : 'https://archive.org/services/img/' + encodeURIComponent(b.ident || b.id));
-      out.push({ id: b.id, ident: b.ident || b.id, src: b.src || 'ia', title: b.title || '', author: b.author || '', cover: cover, __suggested: true });
-    }
-    return out;
+  /* A short personal row must not read as an empty shelf, but it must not be
+     filled with junk either. Suggestions come from the shelf the row's own
+     books belong to and in the row's own language, never repeat an id already
+     on screen, and skip records with no real title. If nothing relevant turns
+     up the row stays short: a short shelf is honest, an irrelevant one looks
+     broken. */
+  function isArabicTitle(t) { return /[\u0600-\u06FF]/.test(String(t || '')); }
+  function junkRecord(b) {
+    var t = String((b && b.title) || '').trim();
+    if (t.length < 3) return true;
+    if (/^[\w.-]+\.(com|org|net|pdf|zip|rar|epub)$/i.test(t)) return true;
+    if (/https?:\/\//i.test(t) || /www\./i.test(t)) return true;
+    if (/^(untitled|بدون عنوان|unknown)$/i.test(t)) return true;
+    return false;
+  }
+  function fillPersonal(rowBooks) {
+    var base = (rowBooks || []).filter(function (b) { return b && b.id; });
+    if (base.length >= 12) return Promise.resolve(base);
+    var have = {}, tally = { ar: 0, en: 0 };
+    base.forEach(function (b) { have[b.id] = 1; tally[isArabicTitle(b.title) ? 'ar' : 'en'] += 1; });
+    var lang = tally.ar >= tally.en ? 'ar' : 'en';
+    var probes = base.slice(0, 3).map(function (b) {
+      return (A && A.resolveBook) ? A.resolveBook(b.id).catch(function () { return null; }) : Promise.resolve(null);
+    });
+    return Promise.all(probes).then(function (recs) {
+      var shelfId = '';
+      recs.forEach(function (r) { if (!shelfId && r && r.genres && r.genres[0]) shelfId = r.genres[0]; });
+      if (!shelfId) return base;
+      return shelfBooks(shelfId, 60).then(function (pool) {
+        var out = base.slice();
+        (pool || []).forEach(function (b) {
+          if (out.length >= 12) return;
+          if (!b || !b.id || have[b.id] || junkRecord(b)) return;
+          if (isArabicTitle(b.title) !== (lang === 'ar')) return;
+          have[b.id] = 1;
+          out.push({ id: b.id, ident: b.ident || b.id, src: b.src || 'ia', title: b.title || '', author: b.author || '', cover: b.cover || '', __suggested: true });
+        });
+        return out;
+      });
+    }).catch(function () { return base; });
   }
 
   function shelfLabel(id) {
@@ -808,12 +831,12 @@
       .sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); })
       .slice(0, 18)
       .map(function (r) { return { id: r.id, ident: r.id, src: 'ia', title: r.title || '', author: r.author || '', cover: r.cover || '' }; });
-    if (cont.length) plan.push({ key: 'continue', title: s('continueRow'), books: topUpPersonal(cont, triples(manifest.popular).concat(triples(manifest.newest)), 12), eager: true, strict: true, personal: true });
+    if (cont.length) plan.push({ key: 'continue', title: s('continueRow'), lazy: function () { return fillPersonal(cont); }, strict: true, personal: true });
 
     var p = U.profile();
     if (p.list && p.list.length) {
       var listBooks = p.list.map(function (x) { return { id: x.id, ident: x.id, src: 'ia', title: x.title, author: x.author, cover: x.cover }; }).slice(0, 18);
-      plan.push({ key: 'list', title: s('yourList'), books: topUpPersonal(listBooks, triples(manifest.popular).concat(triples(manifest.newest)), 12), eager: true, strict: true, personal: true });
+      plan.push({ key: 'list', title: s('yourList'), lazy: function () { return fillPersonal(listBooks); }, strict: true, personal: true });
     }
 
     var reads = (function () { try { return JSON.parse(localStorage.getItem('rsm4u.reads.v1') || '{}') || {}; } catch (e) { return {}; } })();
