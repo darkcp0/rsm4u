@@ -512,3 +512,13 @@ a:focus-visible, button:focus-visible, [tabindex]:focus-visible, input:focus-vis
 .audio-quick { display:none; text-decoration:none; white-space:nowrap; color:var(--accent); }
 @media (max-width: 720px) { .audio-quick { display:inline-flex; align-items:center; font-size:11px; padding-inline:5px; } }
 @media (max-width: 420px) { .wordmark, .lang-switch { flex-shrink:0; } .header-bar { column-gap:5px; } }
+
+/* Personal ratings are only the person's own local stars. */
+.nf-personal-rating { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin-block:12px; }
+.nf-personal-label { font-size:.85rem; color:var(--muted); }
+.nf-personal-stars { display:inline-flex; align-items:center; }
+.nf-rate-star { background:none; border:0; color:var(--accent); font:inherit; font-size:1.38rem; min-inline-size:36px; min-block-size:36px; cursor:pointer; }
+.nf-personal-value { color:var(--muted); font-size:.8rem; }
+.nf-rating-clear { background:none; border:0; color:var(--muted); font:inherit; font-size:.75rem; text-decoration:underline; cursor:pointer; }
+.nf-card-rating { color:var(--accent); }
+.nf-card-duration { direction:ltr; font-variant-numeric:tabular-nums; text-align:end; }
