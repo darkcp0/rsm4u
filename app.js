@@ -563,7 +563,10 @@
     head.appendChild(el('p', 'results-count', t('search.count', { n: (state.manifest.total || 0).toLocaleString(I.getLang() === 'ar' ? 'ar-MA' : 'en-US') })));
     wrap.appendChild(head);
     var grid = el('div', 'shelf-grid');
-    (state.manifest.shelves || []).forEach(function (s) {
+    var browseShelves = (state.manifest.shelves || []).slice();
+    var audioAt = browseShelves.findIndex(function (sh) { return sh.id === 'audio'; });
+    if (audioAt > 0) browseShelves.unshift(browseShelves.splice(audioAt, 1)[0]);
+    browseShelves.forEach(function (s) {
       var a = el('a', 'shelf-card');
       a.href = '#/shelf/' + encodeURIComponent(s.id);
       var arts = el('div', 'shelf-arts');
@@ -942,7 +945,7 @@
     document.querySelectorAll('.nav a').forEach(function (a) {
       var target = a.getAttribute('href');
       var on = target === '#/' + (route.view === 'home' ? '' : route.view);
-      if (route.view === 'shelf' && target === '#/' + route.id) on = true;
+      if (route.view === 'shelf' && (target === '#/' + route.id || target === '#/shelf/' + route.id)) on = true;
       a.classList.toggle('is-active', on);
     });
     window.scrollTo({ top: 0 });
