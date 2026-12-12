@@ -76,6 +76,31 @@ h1, h2, h3, h4, p { margin: 0; }
 }
 .skip-link:focus { top: 0; }
 
+/* ---------- telegram banner ---------- */
+.tg-banner {
+  background: linear-gradient(90deg, #1d7fb8 0%, #229ed9 45%, #2b8fd0 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+.tg-link {
+  display: flex; align-items: center; gap: 10px; justify-content: center;
+  padding: 8px var(--gutter); color: #fff; font-size: 13.5px; font-weight: 650;
+  max-width: 1700px; margin: 0 auto; text-align: center;
+}
+.tg-link:hover { background: rgba(255, 255, 255, 0.07); }
+.tg-logo { width: 17px; height: 17px; fill: #fff; flex: 0 0 auto; }
+.tg-text { line-height: 1.35; }
+.tg-cta {
+  font-size: 11.5px; font-weight: 800; padding: 3px 9px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18); border: 1px solid rgba(255, 255, 255, 0.3);
+  direction: ltr; white-space: nowrap;
+}
+html[data-theme="light"] .tg-banner { background: linear-gradient(90deg, #1d7fb8, #229ed9); }
+@media (max-width: 640px) {
+  .tg-link { padding: 7px 12px; font-size: 12px; gap: 7px; }
+  .tg-cta { display: none; }
+  .tg-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+}
+
 /* ---------- header ---------- */
 .site-header {
   position: sticky; top: 0; z-index: 60;

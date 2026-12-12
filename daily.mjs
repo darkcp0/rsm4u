@@ -137,7 +137,7 @@ async function main() {
 
   const have = new Set(Object.keys(store.books));
   const docs = [];
-  const pages = Math.max(4, Math.ceil(TARGET / 500) + 4);
+  const pages = Math.max(8, Math.ceil(TARGET / 500) * 3);
   for (let p = 1; p <= pages; p++) {
     try {
       const got = await iaSearch({ sort: 'downloads desc', rows: 500, page: p });
@@ -166,7 +166,7 @@ async function main() {
   try {
     const params = new URLSearchParams();
     params.set('q', 'language:eng AND mediatype:texts AND collection:gutenberg');
-    params.set('rows', '600'); params.set('page', '1'); params.set('output', 'json');
+    params.set('rows', '1500'); params.set('page', '1'); params.set('output', 'json');
     params.set('sort[]', 'downloads desc');
     ['identifier', 'title', 'creator', 'year', 'subject', 'downloads', 'publicdate'].forEach((f) => params.append('fl[]', f));
     const d = await getJson(`${IA}/advancedsearch.php?${params.toString()}`);
