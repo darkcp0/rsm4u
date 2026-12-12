@@ -342,6 +342,7 @@
   var I = window.RSMi18n, C = window.RSMcat, A = window.RSMapp;
   var U = window.RSMnf._util;
   var el = U.el, s = U.s, num = U.num;
+  var plain = U.plain || function (x) { return String(x || ''); };
 
   var ROWS = [
     { id: 'novels', ar: 'روايات لا تُنسى', en: 'Novels' },
@@ -656,6 +657,7 @@
   var I = window.RSMi18n, C = window.RSMcat, A = window.RSMapp;
   var U = window.RSMnf._util;
   var el = U.el, s = U.s, num = U.num;
+  var plain = U.plain || function (x) { return String(x || ''); };
   var pop = null, hideTimer = null, current = null;
 
   function close() {
@@ -822,6 +824,7 @@
   var I = window.RSMi18n, C = window.RSMcat, A = window.RSMapp;
   var U = window.RSMnf._util;
   var el = U.el, s = U.s, num = U.num;
+  var plain = U.plain || function (x) { return String(x || ''); };
 
   function share(book) {
     var url = location.origin + location.pathname.replace(/index\.html$/, '') + 'index.html#/book/' + encodeURIComponent(book.id);
