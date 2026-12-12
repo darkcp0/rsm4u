@@ -1,0 +1,35 @@
+name: Regenerate the confirmed ACO store
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: aco-store
+  cancel-in-progress: false
+jobs:
+  confirm:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Match every author to a second source and read every manifest
+        run: |
+          python3 scripts/aco-confirm.py --root . --probe-max 900 --wiki-max 400 || true
+          python3 scripts/aco-ol.py --root . --seconds 600 || true
+          python3 scripts/aco-confirm.py --root . --write
+      - name: Commit the confirmed store
+        run: |
+          git config user.name 'RSM4U catalogue bot'
+          git config user.email 'actions@users.noreply.github.com'
+          git add data/aco-verified.json data/aco-state.json data/aco-wiki.json
+          if git diff --quiet --cached; then exit 0; fi
+          git commit -m 'Regenerate the confirmed ACO volume store'
+          for attempt in 1 2 3; do
+            git pull --rebase origin main
+            if git push origin HEAD:main; then exit 0; fi
+            sleep 2
+          done
+          exit 1
