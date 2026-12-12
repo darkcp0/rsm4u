@@ -608,7 +608,7 @@ function entryFor(b) {
      readable here, whatever its shelf. */
   const readable = b.metaOnly ? false : (!b.comic || b.readable === true);
   const pop = Math.min(9, Math.max(0, Math.floor(Math.log10((b.downloads || 0) + 1))));
-  return [
+  const entry = [
     String(b.title || '').slice(0, 60),
     String(b.author || '').slice(0, 28),
     b.id,
@@ -618,6 +618,12 @@ function entryFor(b) {
     b.kids ? 'c' : '',
     pop
   ];
+  /* Position 8, present only when the cover was measured blank: "b". A
+     trailing element rather than a new middle field keeps every existing
+     reader of the entry working unchanged, and costs the index about 5 bytes
+     on the few records that carry it. */
+  if (b.blank) entry.push('b');
+  return entry;
 }
 
 async function writeIndexes(items) {
@@ -978,6 +984,25 @@ async function main() {
     else if (b.blank) delete b.blank;
   }
   if (blankCount) log('cover gate: marked', blankCount, 'records with a blank cover');
+
+  /* Real cover art for the curated rows, fetched once by scripts/olcovers.py and
+     hosted here like any other cover. It replaces the archive's plain text card
+     and clears the blank flag, so the card is drawn as an image again. */
+  const olPath = path.join(DATA, 'ol-covers.json');
+  if (existsSync(olPath)) {
+    let ol = {};
+    try { ol = JSON.parse(require('node:fs').readFileSync(olPath, 'utf8')); } catch (e) { ol = {}; }
+    let replaced = 0;
+    for (const b of items) {
+      const v = ol[b.id];
+      if (v && v.s === 'ok' && v.cover) {
+        b.cover = v.cover;
+        delete b.blank;
+        replaced++;
+      }
+    }
+    if (replaced) log('open library covers applied to', replaced, 'records');
+  }
 
   /* Shelf assignment and order: shelves are contiguous, best-loved first. */
   items.forEach((b) => { b.__shelf = shelfOf(b); });
