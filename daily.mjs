@@ -311,7 +311,9 @@ async function main() {
   log('books in catalogue', Object.keys(store.books).length, 'added this run', added, 'en', addedEn, 'comics', addedComics);
 
   /* Verify readability, so nothing in the catalogue can dead-end. */
-  const unverified = Object.values(store.books).filter((b) => !b.verified);
+  /* Verify in batches: the archive rate-limits bulk metadata calls, so each run
+     checks a slice and the rest are checked on following runs. */
+  const unverified = Object.values(store.books).filter((b) => !b.verified).slice(0, 2500);
   log('verifying', unverified.length);
   await pool(unverified, async (b) => {
     const ok = await verifyReadable(b);
