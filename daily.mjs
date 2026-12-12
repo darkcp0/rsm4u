@@ -967,6 +967,8 @@ async function writeHomeRows(items, shelfNames) {
         ['novel-fantasy', 'فانتازيا', 'Fantasy', ['fantasy']],
         ['novel-adventure', 'مغامرات', 'Adventure', ['adventure', 'sea stories']],
         ['novel-scifi', 'خيال علمي', 'Sci-fi', ['science fiction']],
+        ['novel-horror', 'رعب', 'Horror', ['horror tales', 'horror fiction']],
+        ['novel-romance', 'رومانسية', 'Romance', ['love stories', 'romance fiction']],
       ];
       const picked = {};
       items.forEach((b) => {
@@ -979,7 +981,6 @@ async function writeHomeRows(items, shelfNames) {
         for (const [id, , , pats] of GENRES) {
           if (!pats.some((p) => subj.includes(p))) continue;
           (picked[id] = picked[id] || []).push(b);
-          break;
         }
       });
       const genreRows = [];
