@@ -6,7 +6,7 @@
      covers / images  cache first, then network      (archive.org covers, page scans)
      other same-origin cache first, refreshed behind the scenes
    Only GET requests from this origin plus archive.org images are touched. */
-var V = 'rsm4u-v2';
+var V = 'rsm4u-v3';
 var SHELL = [
   'index.html', 'styles.css', 'nf.css', 'app.js', 'nf.js', 'catalog.js', 'i18n.js',
   'library.js', 'rights.js', 'reader.html', 'manifest.webmanifest'
@@ -45,9 +45,13 @@ self.addEventListener('fetch', function (e) {
   }
 
   if (same && url.pathname.indexOf('/data/') >= 0) {
-    e.respondWith(fetch(req).then(function (r) {
-      var copy = r.clone();
-      caches.open(V).then(function (c) { c.put(req, copy); });
+    /* Catalogue data is always read from the network: a stale or cached 404
+       must never win over the file that is actually deployed. */
+    e.respondWith(fetch(new Request(req.url, { cache: 'no-store', credentials: 'same-origin' })).then(function (r) {
+      if (r && r.ok) {
+        var copy = r.clone();
+        caches.open(V).then(function (c) { c.put(req, copy); });
+      }
       return r;
     }).catch(function () { return caches.match(req); }));
     return;
