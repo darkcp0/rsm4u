@@ -30,10 +30,10 @@ function isImage(url) {
 
 self.addEventListener('fetch', function (e) {
   var req = e.request;
-  if (req.method !== 'GET') return;
+  if (req.method !== 'GET' || req.headers.has('range') || req.destination === 'audio' || req.destination === 'video') return;
   var url = new URL(req.url);
   var same = url.origin === location.origin;
-  if (!same && !/archive\.org$/.test(url.hostname)) return;
+  if (!same && !/(^|\.)archive\.org$/.test(url.hostname)) return;
 
   if (req.mode === 'navigate') {
     e.respondWith(fetch(req).then(function (r) {
