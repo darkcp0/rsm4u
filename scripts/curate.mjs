@@ -25,6 +25,7 @@
    Usage: node scripts/curate.mjs [--root .] [--resolve] [--refresh]
 */
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
+import { GROUPS as USER_GROUPS, USER_LIST } from './user-canon.mjs';
 import path from 'node:path';
 
 const MARKS = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640\u200c-\u200f\u202a-\u202e]/g;
@@ -46,7 +47,7 @@ export const CANON = [
   { ar: 'اللص والكلاب', author: 'نجيب محفوظ', en: 'The Thief and the Dogs', lists: ['nobel', 'arab'] },
   { ar: 'الحرافيش', author: 'نجيب محفوظ', lists: ['nobel', 'arab'] },
   { ar: 'ثرثرة فوق النيل', author: 'نجيب محفوظ', lists: ['nobel', 'arab'] },
-  { ar: 'الأيام', author: 'طه حسين', en: 'The Days', lists: ['arab'] },
+  { ar: 'الأيام', author: 'طه حسين', lists: ['arab'] },
   { ar: 'عودة الروح', author: 'توفيق الحكيم', lists: ['arab'] },
   { ar: 'موسم الهجرة إلى الشمال', author: 'الطيب صالح', en: 'Season of Migration to the North', lists: ['arab'] },
   { ar: 'عرس الزين', author: 'الطيب صالح', lists: ['arab'] },
@@ -117,7 +118,18 @@ export const CANON = [
   { ar: 'تاء مربوطة', author: 'خالد حسيني', en: 'A Thousand Splendid Suns', lists: [] },
 ];
 
+/* The legends row: one fixed order, most recognisable first, and nothing in it
+   that a reader would not know by name. It is a hand-written order on purpose -
+   a score cannot tell that War and Peace belongs above The Idiot - and an entry
+   that is not in the catalogue simply does not appear. */
+const LEGENDS = [
+  'الحرب والسلام', 'الجريمة والعقاب', 'البؤساء', 'أنا كارنينا', 'موبي ديك', 'كبرياء وهوى',
+  'فرانكنشتاين', 'دراكولا', 'الإلياذة', 'الأوديسة', 'دون كيخوته', 'الإخوة كارامازوف',
+  'أولاد حارتنا', 'بين القصرين', 'موسم الهجرة إلى الشمال', 'الأيام', 'الغريب',
+];
+
 const ROWS = [
+  { id: 'curated-legends', ar: 'الأساطير', en: 'The legends', fixed: LEGENDS },
   { id: 'curated-world', ar: 'أشهر الروايات العالمية', en: 'World-famous novels', pick: (c) => c.lists.some((l) => l === 'monde' || l === 'modern') },
   { id: 'curated-arabic', ar: 'روائع الأدب العربي', en: 'Arabic classics', pick: (c) => c.lists.includes('arab') },
   { id: 'curated-nobel', ar: 'جوائز نوبل', en: 'Nobel laureates', pick: (c) => c.lists.includes('nobel') },
@@ -133,23 +145,77 @@ const authorAgrees = (rowA, canonA) => {
 
 /* Match one canonical entry. Arabic title first, then the English original:
    the same work is often in the catalogue only in one of the two. */
+/* A retelling, a children's version or a study is not the work: "Dracula's
+   Guest" is not Dracula, "Stories from the Odyssey" is not the Odyssey, and
+   "Roman life in the days of Cicero" is not طه حسين's الأيام. */
+const DERIVATIVE = /(stories from|story of|retold|retelling|adaptation|adapted|for children|juvenile|abridged|illustrated|reader|guide|companion|introduction to|roman life|tales from|selections|graphic novel|comic adaptation|دراسة|نقد|تحليل|ملخص|تلخيص|مقدمة|مدخل|قراءة في|حول رواية|سيرة المؤلف|مختارات)/i;
+
+/* How much of the title the canonical phrase accounts for. "Moby Dick; Or, The
+   Whale" is Moby Dick; "roman life in the days of cicero" is not The Days. */
+function coverage(title, phrase) {
+  const tw = title.split(' ').filter(Boolean).length || 1;
+  const pw = phrase.split(' ').filter(Boolean).length || 1;
+  return pw / tw;
+}
+
 function matchOne(c, index) {
-  const wantAr = fold(c.ar);
-  const wantEn = fold(c.en || '');
+  /* `alt` holds the other spelling of a title the catalogue may use:
+     "العجوز والبحر" for الشيخ والبحر, "مائة" for مئة. */
+  const alts = (c.alt || []).map((x) => fold(x)).filter(Boolean);
+  const arPhrases = [fold(c.ar), ...alts.filter((x) => /[\u0600-\u06FF]/.test(x))];
+  const enPhrases = [fold(c.en || ''), ...alts.filter((x) => !/[\u0600-\u06FF]/.test(x))];
   const authorKey = fold(c.author);
   let best = null;
   for (const row of index) {
     if (!row.t) continue;
-    const ar = hasPhrase(row.t, wantAr);
-    const en = !ar && hasPhrase(row.t, wantEn);
+    const arHit = arPhrases.find((p) => hasPhrase(row.t, p));
+    const enHit = !arHit ? enPhrases.find((p) => hasPhrase(row.t, p)) : null;
+    const ar = !!arHit;
+    const en = !!enHit && !ar;
     if (!ar && !en) continue;
+    const phrase = ar ? arHit : enHit;
+    if (DERIVATIVE.test(row.b.title || '')) continue;
+    const exact = row.t === phrase;
+    const starts = row.t.indexOf(phrase) === 0;
+    /* A one-word title has to be the whole title: "الأيام الأخيرة في حياة هؤلاء"
+       and "الغريب المصنف" are not الأيام and الغريب, they only begin with them. */
+    const startsOk = starts && phrase.split(' ').length >= 2 && coverage(row.t, phrase) >= 0.34;
     /* The author check only applies to an Arabic-title match: the English
        catalogue spells the author in Latin script, so comparing it to an Arabic
        surname would reject every English edition. */
     const agrees = ar ? authorAgrees(row.a, authorKey) : null;
     if (agrees === false) continue;
+    /* An Arabic edition often carries the author in the title ("فيدور
+       دوستويفسكي - الجريمة والعقاب"), which drags the coverage down. With the
+       author agreeing, a third of the title is enough. */
+    /* An Arabic item whose author agrees is the work: the title of an Arabic
+       edition usually carries the translator and the publisher around it
+       ("رواية الغريب تأليف ألبير كامو ترجمة سهيل أيوب"), so a share-of-title
+       rule would throw away the edition a reader actually wants. */
+    /* Arabic titles routinely wrap the title in the translator, the series and
+       the publisher ("رواية خماسية مدن الملح", "الأمير الصغير Le Petit Prince"),
+       so a third of the title is enough when the phrase is more than one word.
+       A single-word title ("الأيام", "1984") has to be exact or have its author
+       on the record, or "الانتخابات البرلمانية 1984" becomes 1984. */
+    const words = phrase.split(' ').filter(Boolean).length;
+    const arabicOk = ar && (agrees === true || (words >= 2 && coverage(row.t, phrase) >= 0.3));
+    /* An English title has to be the title: "The Castle of Otranto" is not The
+       Castle, and "The Road" by Jack London is not Cormac McCarthy's. */
+    const englishOk = en && (exact || coverage(row.t, phrase) >= 0.75);
+    /* "The Shining Cow" is not The Shining, and "The Road" by Jack London is not
+       Cormac McCarthy's. When the entry names a Latin author, the item has to
+       carry that surname. */
+    if (en && c.authorEn && !row.a.includes(fold(c.authorEn))) continue;
+    if (!exact && !startsOk && !arabicOk && !englishOk && coverage(row.t, phrase) < 0.6) continue;
     const shelfBonus = (row.b.genres || []).some((g) => ['novels', 'literature', 'stories'].includes(g)) ? 1 : 0;
-    const score = 10 + (agrees ? 3 : 0) + shelfBonus + (en ? 0.5 : 0) + Math.min(5, Math.log10((row.b.downloads || 0) + 1));
+    /* An Arabic edition of a world classic is what an Arabic reader wants; the
+       English original is the fallback, not the default. */
+    /* A verified Arabic edition outranks an exact English title: this is an
+       Arabic catalogue, and a reader looking for الجريمة والعقاب wants it in
+       Arabic when we have it. The English original is the fallback. */
+    const arabicBonus = ar && agrees === true && row.b.lang !== 'en' ? 8 : 0;
+    const score = 10 + (exact ? 6 : starts ? 3 : 0) + (agrees ? 3 : 0) + shelfBonus + arabicBonus +
+      (en ? 0.5 : 0) + Math.min(5, Math.log10((row.b.downloads || 0) + 1));
     if (!best || score > best.score) best = { score, b: row.b };
   }
   return best ? best.b : null;
@@ -165,6 +231,21 @@ export function buildRows(items, opts = {}) {
     else missing.push({ title: c.ar, en: c.en || '', author: c.author, lists: c.lists });
   }
   const rows = ROWS.map((r) => {
+    if (r.fixed) {
+      const picked = r.fixed
+        .map((ar) => CANON.find((c) => c.ar === ar))
+        .filter((c) => c && found.has(c))
+        .map((c) => found.get(c));
+      /* The order is the fame order, except that a work whose cover is a blank
+         rectangle moves below the ones with real art: the first cards of this
+         row are what the user sees first, and a plain card there is the thing he
+         complained about. Stable within each group. */
+      const withArt = picked.filter((b) => !b.blank);
+      const plain = picked.filter((b) => b.blank);
+      const items = withArt.concat(plain)
+        .map((b) => [String(b.title || '').slice(0, 70), b.author || '', b.id]);
+      return { id: r.id, ar: r.ar, en: r.en, items };
+    }
     const list = CANON.filter((c) => found.has(c) && r.pick(c))
       .map((c) => found.get(c))
       .filter((b, i, arr) => arr.findIndex((x) => x.id === b.id) === i)
@@ -172,8 +253,42 @@ export function buildRows(items, opts = {}) {
       .map((b) => [String(b.title || '').slice(0, 70), b.author || '', b.id]);
     return { id: r.id, ar: r.ar, en: r.en, items: list };
   }).filter((r) => r.items.length);
+  /* The user's own list, in his six groups and his order. A title is only
+     listed when the catalogue holds an edition a reader can actually open, so a
+     work that exists here only as a link-out is reported, not shown. */
+  const userRows = [];
+  const userMissing = [];
+  const byId = new Map();
+  for (const b of items) byId.set(b.id, b);
+  for (const g of USER_GROUPS) {
+    const itemsOut = [];
+    for (const entry of USER_LIST.filter((x) => x.g === g.n)) {
+      const b = matchOne(entry, index);   // the whole entry, so authorEn counts
+      if (!b) {
+        userMissing.push({ n: entry.n, title: entry.ar, author: entry.author, group: g.ar, reason: 'not in the catalogue' });
+        continue;
+      }
+      if (b.metaOnly) {
+        userMissing.push({ n: entry.n, title: entry.ar, author: entry.author, group: g.ar, reason: 'listed only as a link-out, nothing to read here' });
+        continue;
+      }
+      itemsOut.push([String(b.title || '').slice(0, 70), b.author || '', b.id]);
+    }
+    if (itemsOut.length) userRows.push({ id: g.id, ar: g.ar, en: g.en, items: itemsOut, userList: true });
+  }
+  /* His groups sit directly under the legends row: he asked for these on the
+     homepage, in this order. */
+  rows.splice(1, 0, ...userRows);
+
   return {
     generatedAt: new Date().toISOString(),
+    userList: {
+      sent: USER_LIST.length,
+      matched: USER_LIST.length - userMissing.length,
+      groups: userRows.map((r) => ({ id: r.id, ar: r.ar, count: r.items.length })),
+      missing: userMissing,
+      note: 'The list as he sent it ends at ذاكرة الجسد (96); items 97-100 never arrived in the message.',
+    },
     note: 'Fame signal: Nobel and Booker official winners, Le Monde 100 Books of the Century, Modern Library 100 Best Novels, the Arabic canon. Only works found in the catalogue are listed; the rest are in "missing" with the reason.',
     matched: found.size,
     canon: CANON.length,

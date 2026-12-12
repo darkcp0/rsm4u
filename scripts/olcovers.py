@@ -103,18 +103,30 @@ def wanted_ids(root):
 def lookup(rec):
     title = (rec.get('title') or '').strip()
     author = (rec.get('author') or '').strip()
-    if not title or ARABIC.search(title):
-        return None, 'arabic-or-empty'
+    if not title:
+        return None, 'no-title'
+    # Arabic titles are looked up too: Open Library has Arabic editions, and the
+    # cover gate rejects anything that is not real art.
     # "Tolstoy, Leo Nikolaevich, 1828-1910" -> "Tolstoy"
     author_key = re.split(r'[,;(]', author)[0].strip() if author else ''
     params = {'title': title, 'limit': '5', 'fields': 'key,title,author_name,cover_i,first_publish_year'}
-    if author_key:
+    # The author on an Arabic record is Arabic while the title here is English;
+    # sending that pair to Open Library matches nothing.
+    if author_key and not ARABIC.search(author_key):
         params['author'] = author_key
     try:
         d = json.loads(get('https://openlibrary.org/search.json?' + urllib.parse.urlencode(params)))
     except Exception as e:
         return None, 'search-failed'
     docs = [x for x in (d.get('docs') or []) if x.get('cover_i')]
+    if not docs and 'author' in params:
+        # Second try without the author, in case the spelling differs.
+        params.pop('author')
+        try:
+            d = json.loads(get('https://openlibrary.org/search.json?' + urllib.parse.urlencode(params)))
+            docs = [x for x in (d.get('docs') or []) if x.get('cover_i')]
+        except Exception:
+            pass
     if not docs:
         return None, 'no-cover-on-record'
     # Prefer the edition whose title is closest to ours.
