@@ -25,7 +25,9 @@
    Usage: node scripts/curate.mjs [--root .] [--resolve] [--refresh]
 */
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
-import { GROUPS as USER_GROUPS, USER_LIST } from './user-canon.mjs';
+import { GROUPS as USER_GROUPS, USER_LIST } from '../user-canon.mjs';
+import { GENRE_GROUPS, GENRE_LIST } from '../user-canon2.mjs';
+import { GENRE2_GROUPS, GENRE2_LIST } from '../user-canon3.mjs';
 import path from 'node:path';
 
 const MARKS = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640\u200c-\u200f\u202a-\u202e]/g;
@@ -276,12 +278,143 @@ export function buildRows(items, opts = {}) {
     }
     if (itemsOut.length) userRows.push({ id: g.id, ar: g.ar, en: g.en, items: itemsOut, userList: true });
   }
+  /* His genre lists. These rows are strict about what counts as an edition: a
+     Project Gutenberg text only, because the rest are modern in-copyright works
+     whose only copy on the archive is an unlicensed upload. */
+  const genreRows = [];
+  const genreMissing = [];
+
+  /* Match one of his titles against the books imported from his Telegram
+     channels. Same strictness as everywhere else: the title has to be the
+     title, and a one-word title needs its author on the record. */
+  const tgIndex = items.filter((b) => b.src === 'tg').map((b) => ({ b, t: fold(b.title), a: fold(b.author) }));
+  function telegramMatch(entry) {
+    const wantAr = fold(entry.ar);
+    const wantEn = fold(entry.en || '');
+    const authorKey = fold(entry.author);
+    let best = null;
+    for (const row of tgIndex) {
+      if (!row.t) continue;
+      const ar = hasPhrase(row.t, wantAr);
+      const en = !ar && wantEn && hasPhrase(row.t, wantEn);
+      if (!ar && !en) continue;
+      const phrase = ar ? wantAr : wantEn;
+      const words = phrase.split(' ').filter(Boolean).length;
+      const exact = row.t === phrase;
+      const covered = coverage(row.t, phrase) >= 0.6;
+      const authorOk = authorKey && row.a && (row.a.includes(authorKey) || authorKey.includes(row.a));
+      if (!exact && !covered && !(words >= 2 && coverage(row.t, phrase) >= 0.35) && !authorOk) continue;
+      if (authorKey && row.a && !authorOk && !exact) continue;
+      const score = (exact ? 5 : 0) + (authorOk ? 3 : 0) + coverage(row.t, phrase);
+      if (!best || score > best.score) best = { score, b: row.b };
+    }
+    return best ? best.b : null;
+  }
+  const GENRE_ALL = [
+    ...GENRE_GROUPS.map((g) => ({ ...g, list: GENRE_LIST, batch: 1 })),
+    ...GENRE2_GROUPS.map((g) => ({ ...g, list: GENRE2_LIST, batch: 2 })),
+  ];
+  for (const g of GENRE_ALL) {
+    const itemsOut = [];
+    for (const entry of g.list.filter((x) => x.g === g.n)) {
+      /* No Latin author on the entry means no English match: the archive is full
+         of older books with the same title ("Hyperion" by Longfellow, "The
+         Martian" by du Maurier) and a title alone cannot tell them apart. */
+      const enWords = String(entry.en || '').split(' ').filter(Boolean).length;
+      const distinctive = enWords >= 3;   // "The Firm of Girdlestone", not "Hyperion"
+      const probe = entry.authorEn || distinctive ? entry : { ...entry, en: '' };
+      const b = matchOne(probe, index);
+      const gutenberg = b && /gut$/i.test(String(b.ident || b.id));
+      if (!b) {
+        genreMissing.push({ n: entry.n, title: entry.ar, author: entry.author, group: g.ar, reason: 'not in the catalogue', batch: g.batch });
+        continue;
+      }
+      if (b.metaOnly) {
+        genreMissing.push({ n: entry.n, title: entry.ar, author: entry.author, group: g.ar, reason: 'link-out only, nothing to read here', batch: g.batch });
+        continue;
+      }
+      if (!gutenberg) {
+        /* Second route: the user's own Telegram channels. A book he posted is a
+           book he can read, and it opens from its post. This is where the
+           readable copies of modern genre fiction actually live. */
+        const t = telegramMatch(entry);
+        if (t) {
+          itemsOut.push([String(t.title || '').slice(0, 70), t.author || '', t.id]);
+          continue;
+        }
+        genreMissing.push({ n: entry.n, title: entry.ar, author: entry.author, group: g.ar, reason: 'in copyright, no Gutenberg edition, and not in the imported Telegram books yet', batch: g.batch });
+        continue;
+      }
+      itemsOut.push([String(b.title || '').slice(0, 70), b.author || '', b.id]);
+    }
+    if (itemsOut.length) genreRows.push({ id: g.id, ar: g.ar, en: g.en, items: itemsOut, userList: true, batch: g.batch });
+  }
+
+  /* Readable alternatives, one set per genre row: books that open here today,
+     with an author and a real cover, from the same shelf and the same kind of
+     story. A missing title points at something he can read now instead of a
+     dead end. Matching is word-anchored, so "خوف" does not fire inside
+     "تشيخوف" and "فضاء" does not fire inside a study of "الفضاء المتخيل". */
+  const used = new Set();
+  for (const r of [...rows, ...userRows, ...genreRows]) for (const it of r.items) used.add(it[2]);
+  const PREFIX = '(?:^|[\\s،:«"()\\-])(?:و|ف|ب|ل|ك|ال|وال|بال|كال|فال|لل|ول)?';
+  const NEG = /نقدي|شعرية|المتخيل|دراسة|بين الحوارية|سرد|تحليل/;
+  const BAD_AUTHOR = /^(unknown|various|n\/?a)$/i;
+  const JUNK = /comics?|manga|manhwa|light novel|novela|\(digital|scan|magazine|issue\s*#?\d|full novel|anniversary|مجلة/i;
+  const RELIG = /فقه|حديث|تفسير|شرعية|سيرة النبي|عقيدة|فتاوى|موطأ|متون|أصول الفقه|المنظومة/;
+  const ALT_KW = {
+    'genre-fantasy': ['فانتازيا', 'سحر', 'الجني', 'أسطورة', 'الخيال العلمي'],
+    'genre-thriller': ['جريمة', 'بوليسي', 'غموض', 'المستحيل', 'مخبر', 'جاسوس', 'قتل'],
+    'genre-horror': ['رعب', 'خوف', 'أشباح', 'مصاصي', 'اللعنة', 'ما وراء الطبيعة'],
+    'genre-scifi': ['الخيال العلمي', 'روبوت', 'كواكب', 'المريخ', 'مستقبل'],
+    'genre-drama': ['مسرحية', 'مسرحيات', 'دراما', 'مأساة', 'مونولوج'],
+    'genre-romance': ['عشق', 'رومانسية', 'غرام', 'حب', 'هيام'],
+    'genre-history': ['تاريخ', 'الحضارة', 'معركة', 'دولة'],
+    'genre-webnovel': ['روايات', 'سلسلة روايات'],
+  };
+  const altPool = items.filter((b) => {
+    const t = b.title || '';
+    const a = b.author || '';
+    if (!t || !a || BAD_AUTHOR.test(a.trim()) || JUNK.test(t) || RELIG.test(t)) return false;
+    if (b.metaOnly || b.blank) return false;
+    const g = b.genres || [];
+    return g.includes('novels') || g.includes('stories') || g.includes('history');
+  });
+  const alternatives = [];
+  for (const g of GENRE_ALL) {
+    const kws = ALT_KW[g.id] || ['روايات'];
+    const hit = altPool.filter((b) => {
+      if (used.has(b.id) || NEG.test(b.title)) return false;
+      return kws.some((k) => new RegExp(PREFIX + k).test(b.title));
+    });
+    const pick = hit
+      .sort((a, b) => (b.ar ? 1 : 0) - (a.ar ? 1 : 0) || (b.downloads || 0) - (a.downloads || 0))
+      .slice(0, 8)
+      .map((b) => [String(b.title).slice(0, 70), b.author || '', b.id]);
+    for (const it of pick) used.add(it[2]);
+    if (pick.length) alternatives.push({ id: g.id + '-alt', for: g.id, ar: g.ar, items: pick });
+  }
+
   /* His groups sit directly under the legends row: he asked for these on the
-     homepage, in this order. */
-  rows.splice(1, 0, ...userRows);
+     homepage, in this order. The genre rows follow them. */
+  rows.splice(1, 0, ...userRows, ...genreRows);
 
   return {
     generatedAt: new Date().toISOString(),
+    alternatives,
+    genreList2: {
+      sent: GENRE2_LIST.length,
+      matched: genreRows.filter((r) => r.batch === 2).reduce((n, r) => n + r.items.length, 0),
+      groups: genreRows.filter((r) => r.batch === 2).map((r) => ({ id: r.id, ar: r.ar, count: r.items.length })),
+      missing: genreMissing.filter((m) => m.batch === 2),
+    },
+    genreList: {
+      sent: GENRE_LIST.length,
+      matched: genreRows.filter((r) => r.batch === 1).reduce((n, r) => n + r.items.length, 0),
+      groups: genreRows.map((r) => ({ id: r.id, ar: r.ar, count: r.items.length })),
+      missing: genreMissing.filter((m) => m.batch === 1),
+      note: 'Arrived: fantasy 1-50 and thriller 1-50 complete, horror cut at 4, science fiction from 12 on. The mystery genre never arrived.',
+    },
     userList: {
       sent: USER_LIST.length,
       matched: USER_LIST.length - userMissing.length,
