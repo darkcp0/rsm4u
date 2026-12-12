@@ -508,3 +508,7 @@ a:focus-visible, button:focus-visible, [tabindex]:focus-visible, input:focus-vis
 .nf-audio-tracks button { width:100%; justify-content:space-between; text-align:start; border-radius:12px; }
 .nf-audio-tracks button[aria-current=true] { border-color:var(--accent); }
 .nf-audio-tracks button span { font-variant-numeric:tabular-nums; flex:none; }
+
+.audio-quick { display:none; text-decoration:none; white-space:nowrap; color:var(--accent); }
+@media (max-width: 720px) { .audio-quick { display:inline-flex; align-items:center; font-size:11px; padding-inline:5px; } }
+@media (max-width: 420px) { .wordmark, .lang-switch { flex-shrink:0; } .header-bar { column-gap:5px; } }
