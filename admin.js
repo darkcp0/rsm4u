@@ -208,14 +208,63 @@
     return row;
   }
 
+  /* The catalogue is sharded, so the admin page resolves one book at a time
+     through the id index instead of downloading the whole catalogue. */
+  function resolveBook(id) {
+    if (state.books[id]) return Promise.resolve(state.books[id]);
+    var C = window.RSMcat;
+    if (!C) return Promise.resolve(null);
+    return fetch(C.idxName(id), { cache: 'force-cache' })
+      .then(function (r) { return r.json(); })
+      .then(function (map) {
+        var abs = map[id];
+        if (abs === undefined) return null;
+        var shard = C.shardIndex(abs);
+        return fetch('data/s/' + ('000' + shard).slice(-4) + '.json', { cache: 'force-cache' })
+          .then(function (r) { return r.json(); })
+          .then(function (rows) {
+            var b = rows[abs - shard * C.SHARD_SIZE] || null;
+            if (b) state.books[id] = b;
+            return b;
+          });
+      })
+      .catch(function () { return null; });
+  }
+
+  function searchCatalogue(q) {
+    var C = window.RSMcat;
+    if (!C) return Promise.resolve([]);
+    var files = C.bucketsFor(q, 4).map(function (b) { return C.qName(b); });
+    files.push('data/q/_top.json');
+    return Promise.all(files.map(function (f) {
+      return fetch(f, { cache: 'force-cache' }).then(function (r) { return r.json(); }).catch(function () { return []; });
+    })).then(function (res) { return C.search(q, res); });
+  }
+
+  function loadCatalogue() {
+    fetch('data/manifest.json', { cache: 'no-cache' })
+      .then(function (r) { return r.json(); })
+      .then(function (m) {
+        state.manifest = m;
+        var el = document.getElementById('catalogue-count');
+        if (el) el.textContent = (m.total || 0).toLocaleString('en-US');
+      })
+      .catch(function () {});
+  }
+
   function selectBook(id) {
-    var b = state.books[id];
-    if (!b) return;
+    resolveBook(id).then(function (b) {
+      if (!b) return;
+      paintSelected(b, id);
+    });
+  }
+
+  function paintSelected(b, id) {
     state.selected = b;
     var ov = findOverride(id) || {};
     $('ov-selected').innerHTML = '';
     var img = document.createElement('img');
-    img.src = b.cover || b.olCover || '';
+    img.src = b.cover || b.olCover || (window.RSMcat ? window.RSMcat.coverUrl(b.ident || id) : '');
     img.alt = '';
     $('ov-selected').appendChild(img);
     var copy = document.createElement('div');
@@ -238,41 +287,50 @@
     $('ov-form').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
+  /* Search runs over the same per-letter index the site uses, so the admin
+     page finds any of the catalogue's books without downloading them all.
+     A hit is [title, author, identifier, readableFlag?]. */
   function renderResults() {
     var box = $('ov-results');
     if (!box) return;
     box.innerHTML = '';
     var q = state.search.toLowerCase().trim();
     if (!q) { box.appendChild(plainItem(t('admin.ov.empty'))); return; }
-    var hits = Object.keys(state.books).map(function (id) { return state.books[id]; })
-      .filter(function (b) {
-        return (b.title + ' ' + (b.author || '')).toLowerCase().indexOf(q) >= 0;
-      }).slice(0, 12);
-    if (!hits.length) { box.appendChild(plainItem(t('search.none'))); return; }
-    hits.forEach(function (b) {
-      var row = document.createElement('div');
-      row.className = 'admin-item';
-      var img = document.createElement('img');
-      img.src = b.cover || b.olCover || '';
-      img.alt = '';
-      row.appendChild(img);
-      var copy = document.createElement('div');
-      copy.className = 'ai-copy';
-      var strong = document.createElement('strong');
-      strong.textContent = b.title;
-      copy.appendChild(strong);
-      var span = document.createElement('span');
-      var ov = findOverride(b.id);
-      span.textContent = (b.author || '') + (ov ? ' · ' + t('admin.ov.title') : '');
-      copy.appendChild(span);
-      row.appendChild(copy);
-      var pick = document.createElement('button');
-      pick.type = 'button';
-      pick.className = 'btn btn-ghost btn-small';
-      pick.textContent = '✎';
-      pick.addEventListener('click', function () { selectBook(b.id); });
-      row.appendChild(pick);
-      box.appendChild(row);
+    var seq = (state.searchSeq = (state.searchSeq || 0) + 1);
+    box.appendChild(plainItem(t('common.loading')));
+    searchCatalogue(q).then(function (hits) {
+      if (seq !== state.searchSeq) return;
+      box.innerHTML = '';
+      if (!hits.length) { box.appendChild(plainItem(t('search.none'))); return; }
+      hits.slice(0, 12).forEach(function (e) {
+        var id = e[2];
+        var row = document.createElement('div');
+        row.className = 'admin-item';
+        var img = document.createElement('img');
+        img.src = window.RSMcat ? window.RSMcat.coverUrl(id) : '';
+        img.alt = '';
+        row.appendChild(img);
+        var copy = document.createElement('div');
+        copy.className = 'ai-copy';
+        var strong = document.createElement('strong');
+        strong.textContent = e[0];
+        copy.appendChild(strong);
+        var span = document.createElement('span');
+        var ov = findOverride(id);
+        span.textContent = (e[1] || '') + (ov ? ' · ' + t('admin.ov.title') : '');
+        copy.appendChild(span);
+        row.appendChild(copy);
+        var pick = document.createElement('button');
+        pick.type = 'button';
+        pick.className = 'btn btn-ghost btn-small';
+        pick.textContent = '✎';
+        pick.addEventListener('click', function () { selectBook(id); });
+        row.appendChild(pick);
+        box.appendChild(row);
+      });
+    }).catch(function () {
+      box.innerHTML = '';
+      box.appendChild(plainItem(t('common.error')));
     });
   }
 
@@ -482,10 +540,7 @@
     if (['mine', 'overrides', 'daily', 'help'].indexOf(panel) < 0) panel = 'mine';
     showPanel(panel);
 
-    fetch('books.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (d) {
-      state.books = d.books || {};
-      renderResults();
-    }).catch(function () {});
+    loadCatalogue();
 
     loadOverrides();
   }
