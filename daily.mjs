@@ -536,7 +536,6 @@ async function loadAudioItems(today) {
    The file is absent until that pass has run, and then nothing ships. */
 const ACO_PATH = (() => {
   const direct = path.join(DATA, 'aco-verified.json');
-  if (existsSync(direct)) return direct;
   /* An upload can land under a numbered name; the biggest store wins. */
   try {
     const alts = readdirSync(DATA).filter((f) => /aco-verified.*\.json$/.test(f));
@@ -549,6 +548,7 @@ const ACO_PATH = (() => {
       } catch (e) {}
     }
     if (best) return path.join(DATA, best);
+    if (existsSync(direct)) return direct;
   } catch (e) {}
   return direct;
 })();
