@@ -172,7 +172,7 @@
 
 <script src="rights.js?v=3"></script>
 <script src="i18n.js"></script>
-<script src="catalog.js"></script>
+<script src="catalog.js?v=7"></script>
 <script src="library.js"></script>
 <script>
 (function () {
@@ -362,14 +362,17 @@
         .then(function (txt) { if (!txt || txt.length < 200) throw new Error('empty'); return txt; })
         .catch(function () { return attempt(k + 1); });
     }
-    return fetch(metaUrl(), { signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(12000) : undefined })
+    var eBook = book.rights && String(book.rights.source || '').match(/^https:\/\/www\.gutenberg\.org\/ebooks\/(\d+)$/);
+    var direct = eBook ? ['https://archive.org/download/' + encodeURIComponent(book.ident) + '/' + eBook[1] + '.txt'] : [];
+    var fallback = function () { return fetch(metaUrl(), { signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(12000) : undefined })
       .then(function (r) { if (!r.ok) throw new Error('metadata'); return r.json(); })
       .then(function (m) {
         urls = textCandidates(m);
         if (!urls.length) throw new Error('no-text');
         return attempt(0);
-      })
-      .then(function (txt) {
+      }); };
+    urls = direct;
+    return (direct.length ? attempt(0).catch(fallback) : fallback()).then(function (txt) {
         chunks = paginate(txt);
         total = chunks.length;
         var previous = savedPos();
@@ -455,6 +458,7 @@
   function openPublic() {
     lookupBook(id).then(function (b) {
       book = b;
+      if (window.RSMcat.publicLanguage && !window.RSMcat.publicLanguage(b)) { noReader(); return; }
       setTitle(cleanTitle(b.title), cleanTitle(b.author || ''));
       document.getElementById('back-link').href = 'index.html#/book/' + encodeURIComponent(id);
       /* Comics: a full read needs public-domain or Creative Commons evidence in
@@ -531,7 +535,7 @@
       }
       if (gate && gate.knownTextBlock && gate.knownTextBlock(b)) { rightsBlocked(); return; }
       if (b.metaOnly || (b.src && b.src !== 'ia' && b.src !== 'g')) { noReader(); return; }
-      if (!gate || !gate.allowsReader(b)) { rightsBlocked(); return; }
+      if (!gate || !gate.allowsReader(b) || (window.RSMcat.publicLanguage && !window.RSMcat.publicLanguage(b))) { rightsBlocked(); return; }
       startReading();
     }).catch(function () {
       fail('<p>' + t('reader.failed') + '</p><p><a href="index.html">RSM4U</a></p>');
