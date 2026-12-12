@@ -475,7 +475,7 @@ async function writeIndexes(items) {
      finds something even when its letter file is a corner of the catalogue. */
   const top = [...items].sort((a, b) => (b.downloads || 0) - (a.downloads || 0)).slice(0, 6000).map(entryFor);
   const topJson = JSON.stringify(top);
-  await writeFile(path.join(qdir, '_top.json'), topJson);
+  await writeFile(path.join(qdir, 'top.json'), topJson);
   log('search index', (total / 1048576).toFixed(1) + 'MB title,', (aTotal / 1048576).toFixed(1) + 'MB author, biggest', biggest.file, (biggest.bytes / 1024).toFixed(0) + 'KB');
   return { title: total, author: aTotal, top: topJson.length, biggest };
 }
