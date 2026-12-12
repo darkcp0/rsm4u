@@ -105,6 +105,7 @@
 </div>
 
 <script src="rights.js"></script>
+<script src="supabase.js"></script>
 <script src="i18n.js"></script>
 <script src="catalog.js"></script>
 <script src="library.js"></script>
@@ -343,6 +344,13 @@
         var want = wantedMode();
         var saved = savedPos();
         var start = resumeIndex(saved);
+        remotePos().then(function (remote) {
+          if (remote && remote.page > start) {
+            savePos();
+            start = remote.page;
+            if (mode === 'image') show(start);
+          }
+        }).catch(function () {});
 
         /* An explicit format in the URL opens that file when the item has it. */
         if (want === 'pdf' || want === 'epub') {
@@ -536,6 +544,12 @@
     }
     all[rec.id] = rec;
     writeJson(PROG, all);
+    try {
+      var B = window.RSM4UBackend;
+      if (B && B.auth.user && B.auth.user() && B.progress) {
+        B.progress.set(rec.id, rec.page || 0, rec.pct || 0);
+      }
+    } catch (e) {}
     var bar = document.getElementById('progressbar');
     if (bar) {
       bar.hidden = !(total > 1);
@@ -557,6 +571,15 @@
   function savedPos() {
     var all = readJson(PROG, {}) || {};
     return all[id] || null;
+  }
+  /* Signed in on two devices: the newer position wins. */
+  function remotePos() {
+    var B = window.RSM4UBackend;
+    if (!B || !B.auth.user || !B.auth.user() || !B.progress) return Promise.resolve(null);
+    return B.progress.get(id).then(function (row) {
+      if (!row || row.last_page == null) return null;
+      return { page: row.last_page, pct: row.percent || 0, total: 0, remote: true };
+    }).catch(function () { return null; });
   }
   function resumeIndex(saved) {
     if (!saved) return 0;

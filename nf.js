@@ -192,6 +192,42 @@
   function firstPage(id) {
     return 'https://iiif.archive.org/iiif/' + encodeURIComponent(String(id)) + '$0/full/400,/0/default.jpg';
   }
+  /* Resolves to a cover URL that really paints, or null. Used to build rows
+     that are complete when they land, with no holes. */
+  function coverProbe(book) {
+    var id = book.ident || book.id;
+    var cover = coverOf(book);
+    function page() {
+      return new Promise(function (res) {
+        if (!id) { res(null); return; }
+        var im = new Image();
+        im.onload = function () { res(im.naturalWidth > 40 ? firstPage(id) : null); };
+        im.onerror = function () { res(null); };
+        im.src = firstPage(id);
+      });
+    }
+    if (!cover) return page();
+    return new Promise(function (res) {
+      var img = new Image();
+      img.onload = function () { if (img.naturalWidth >= 40) res(cover); else page().then(res); };
+      img.onerror = function () { page().then(res); };
+      img.src = cover;
+    });
+  }
+
+  /* Probe in parallel and keep the ones that have a real cover. */
+  function withCovers(books, need) {
+    var list = (books || []).slice(0, Math.max(need * 3, need + 12));
+    return Promise.all(list.map(function (b) {
+      return coverProbe(b).then(function (url) { return url ? { book: b, url: url } : null; }).catch(function () { return null; });
+    })).then(function (rows) {
+      return rows.filter(Boolean).slice(0, need).map(function (r) {
+        r.book.cover = r.url;
+        return r.book;
+      });
+    });
+  }
+
   function art(book, cls) {
     var box = el('div', cls || 'nf-card-art');
     var id = book.ident || book.id;
@@ -204,6 +240,7 @@
       /* The homepage only shows real covers: a card that would need a drawn
          placeholder is removed instead of shown. */
       if (book.__strict) { var host = box.closest('.nf-card'); if (host) host.remove(); return; }
+      box.classList.remove('is-loading');
       var im = box.querySelector('img');
       if (im) im.remove();
       if (box.querySelector('.nf-card-fallback')) return;
@@ -213,6 +250,8 @@
       box.appendChild(f);
       box.setAttribute('data-cover', 'drawn');
     }
+    box.classList.add('is-loading');
+    box.setAttribute('data-title', (I.field ? I.field(book, 'title') : (book.title || '')) || '');
     var img = document.createElement('img');
     img.loading = 'lazy';
     img.decoding = 'async';
@@ -222,6 +261,7 @@
          and would leave an empty box: treat it as a miss and go to page 1. */
       if (!img.naturalWidth || img.naturalWidth < 40) { next(); return; }
       done = true;
+      box.classList.remove('is-loading');
       box.setAttribute('data-cover', step === 0 ? 'archive' : 'page');
     });
     img.addEventListener('error', next);
@@ -335,11 +375,27 @@
 
   /* Fill a row's scroller once its items are known. */
   function fillRow(scroller, books, opts) {
+    opts = opts || {};
+    var list = (books || []).filter(function (b) { return b && b.id; });
+    if (!list.length) { scroller.innerHTML = ''; scroller.appendChild(el('p', 'nf-note', s('noResults'))); return; }
+    if (!opts.strict) {
+      scroller.innerHTML = '';
+      var frag = document.createDocumentFragment();
+      list.forEach(function (b) { frag.appendChild(nfCard(b, opts)); });
+      scroller.appendChild(frag);
+      return;
+    }
+    /* A curated row is only painted once its covers are known to load, so it
+       can never appear with empty boxes. */
     scroller.innerHTML = '';
-    if (!books || !books.length) { scroller.appendChild(el('p', 'nf-note', s('noResults'))); return; }
-    var frag = document.createDocumentFragment();
-    books.forEach(function (b) { if (b && b.id) frag.appendChild(nfCard(b, opts)); });
-    scroller.appendChild(frag);
+    scroller.appendChild(skeletonRow(6));
+    withCovers(list, 18).then(function (good) {
+      scroller.innerHTML = '';
+      if (!good.length) { var host = scroller.closest('.nf-row'); if (host) host.remove(); return; }
+      var frag = document.createDocumentFragment();
+      good.forEach(function (b) { frag.appendChild(nfCard(b, opts)); });
+      scroller.appendChild(frag);
+    });
   }
 
   window.RSMnf = window.RSMnf || {};
@@ -349,7 +405,7 @@
     return clean || raw;
   }
 
-  window.RSMnf._util = { el: el, s: s, num: num, plain: plain, titleOf: titleOf, toast: toast, coverOf: coverOf, iaMeta: iaMeta, nfCard: nfCard, rowShell: rowShell, fillRow: fillRow, skeletonRow: skeletonRow, progressOf: progressOf, saveProgress: saveProgress, profile: profile, saveProfile: saveProfile, inList: inList, toggleList: toggleList, noteOpen: noteOpen };
+  window.RSMnf._util = { el: el, s: s, num: num, plain: plain, titleOf: titleOf, withCovers: withCovers, coverProbe: coverProbe, toast: toast, coverOf: coverOf, iaMeta: iaMeta, nfCard: nfCard, rowShell: rowShell, fillRow: fillRow, skeletonRow: skeletonRow, progressOf: progressOf, saveProgress: saveProgress, profile: profile, saveProfile: saveProfile, inList: inList, toggleList: toggleList, noteOpen: noteOpen };
 })();
 
 /* ---------- homepage: hero + rows ---------- */
@@ -649,15 +705,16 @@
         A.loadShard(n).then(function (shardRows) {
           var books = (shardRows || []).filter(function (b) { return b && b.id && !b.hidden && b.title; })
             .sort(function (x, y) { return (y.downloads || 0) - (x.downloads || 0); })
-            .slice(0, 18);
-          if (books.length < 6) { appendMore(); return; }
-          var shelf = (books[0].genres && books[0].genres[0]) || '';
-          var label = shelf && A.genreLabel ? A.genreLabel(shelf) : s('more');
-          var shell = U.rowShell(label + ' · ' + s('more'), { more: shelf ? '#/shelf/' + encodeURIComponent(shelf) : '#/browse' });
-          rows.appendChild(shell.sec);
-          U.fillRow(shell.scroller, books, { strict: true });
-          if (shell.scroller.children.length < 4) shell.sec.remove();
-          rows.appendChild(sentinel);
+            .slice(0, 60);
+          return U.withCovers(books, 18).then(function (good) {
+            if (good.length < 8) { appendMore(); return; }
+            var shelf = (good[0].genres && good[0].genres[0]) || '';
+            var label = shelf && A.genreLabel ? A.genreLabel(shelf) : s('more');
+            var shell = U.rowShell(label + ' · ' + s('more'), { more: shelf ? '#/shelf/' + encodeURIComponent(shelf) : '#/browse' });
+            rows.appendChild(shell.sec);
+            U.fillRow(shell.scroller, good, {});
+            rows.appendChild(sentinel);
+          });
         }).catch(function () {});
         return;
       }
@@ -1159,6 +1216,7 @@
       page.appendChild(volumesSection(m, book));
       addAuthorRow(page, book);
       addSimilarRow(page, book);
+      try { document.dispatchEvent(new CustomEvent('rsm4u:title', { detail: { book: book, page: page } })); } catch (e) {}
     }).catch(function () {
       if (desc.classList.contains('is-loading')) paintDesc('');
       addAuthorRow(page, book);
@@ -1722,6 +1780,11 @@
 
   function boot() {
     mountHeader();
+    /* The backend layer is optional: if supabase.js is missing or the network
+       is down, the site behaves exactly as it does without it. */
+    try {
+      if (window.RSM4UBackend && window.RSM4UBackend.init) window.RSM4UBackend.init();
+    } catch (e) {}
     if ('serviceWorker' in navigator && location.protocol === 'https:') {
       navigator.serviceWorker.register('sw.js').catch(function () {});
     }
