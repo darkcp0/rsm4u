@@ -463,6 +463,46 @@
     };
   }
 
+  /* --------------------------- AI (edge function) --------------------- */
+  /* All AI runs server-side in the "ai" edge function; the Gemini key is a
+     function secret and never reaches the browser. */
+  function aiCall(payload) {
+    return init().then(function () {
+      if (!sb || !sb.functions) return { error: 'backend_unavailable' };
+      var controller = new AbortController();
+      var timer = setTimeout(function () { controller.abort(); }, 30000);
+      return sb.functions.invoke('ai', { body: payload })
+        .then(function (res) {
+          clearTimeout(timer);
+          if (res.error) {
+            var msg = '';
+            try { msg = (res.error.context && res.error.context.body) || res.error.message || ''; } catch (e) {}
+            return { error: 'invoke_failed', message: String(msg).slice(0, 200) };
+          }
+          return res.data || {};
+        })
+        .catch(function (err) {
+          clearTimeout(timer);
+          return { error: err && err.name === 'AbortError' ? 'timeout' : 'network_error' };
+        });
+    });
+  }
+
+  var ai = {
+    /* spoiler-free summary: {title, author, excerpt, lang} -> {text} | {error} */
+    summary: function (book) {
+      return aiCall({ mode: 'summary', title: book.title, author: book.author, excerpt: book.excerpt, lang: book.lang || 'ar' });
+    },
+    /* "previously on": {title, read:[{excerpt}], lang} -> {text} | {error} */
+    recap: function (book, readPassages) {
+      return aiCall({ mode: 'recap', title: book.title, read: readPassages, lang: book.lang || 'ar' });
+    },
+    /* mood search: {mood, catalogue:[{id,title,category,age,lang,desc}], lang} -> {picks:[{id,why}]} */
+    moodSearch: function (mood, catalogue, lang) {
+      return aiCall({ mode: 'mood', mood: mood, catalogue: catalogue, lang: lang || 'ar' });
+    }
+  };
+
   global.RSM4UBackend = {
     init: init,
     on: on,
@@ -495,6 +535,7 @@
       onChange: function (fn) { return on('unread', fn); }
     },
     reviews: { list: reviewsList, save: reviewSave, vote: reviewVote },
-    overrides: { load: overridesLoad, save: overrideSave }
+    overrides: { load: overridesLoad, save: overrideSave },
+    ai: ai
   };
 })(window);
