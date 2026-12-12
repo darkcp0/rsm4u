@@ -176,19 +176,30 @@
     };
   }
 
+  /* Known copyrighted Arabic titles and authors with no grant in this catalogue.
+     Keep this small, explicit stop-list consistent across rendered and direct routes. */
+  function knownTextBlock(book) {
+    if (!book) return false;
+    var id = String(book.ident || book.id || '');
+    if (id === 'aliadnanzoom_2345555432') return true;
+    var name = [book.title, book.author].join(' ').normalize('NFKC').toLowerCase()
+      .replace(/[\u0640\u064b-\u065f\u0670]/g, '').replace(/[أإآٱ]/g, 'ا');
+    return /نجيب\s+محفوظ|nagui[bp]\s+ma(?:h|ḥ)fou[zẓ]|ارض\s+زيكولا|(?:^|[\s،:()])هيبتا(?:$|[\s،:()])|الفيل\s+الازرق|سلسلة\s+روايات\s+رجل\s+المستحيل|ما\s+وراء\s+الطبيعة/.test(name);
+  }
+
   /* Runtime gate. Comics only: the book shelves keep their current behaviour.
      Fail closed: anything without a stored pd/cc verdict is metadata-only. */
   function allowsReader(book) {
-    if (!book) return false;
+    if (!book || knownTextBlock(book)) return false;
     /* Metadata-only by design: an official text or a linked work we do not host
        has no page scans on the archive, so the reader would show an empty
        panel. It keeps its cover, its description and its link out. */
     if (book.metaOnly === true) return false;
-    if (!book.comic) return true;
+    if (book.src && book.src !== 'ia' && book.src !== 'g') return false;
     var r = book.rights;
     if (!r || typeof r !== 'object') return false;
-    if (r.status !== 'pd' && r.status !== 'cc') return false;
-    if (!r.evidence) return false;
+    if (['pd', 'cc'].indexOf(r.status) < 0 && (book.comic || r.status !== 'licensed')) return false;
+    if (typeof r.evidence !== 'string' || !r.evidence.trim()) return false;
     return book.readable === true;
   }
 
@@ -204,6 +215,7 @@
     licence: licence,
     blockReason: blockReason,
     allowsReader: allowsReader,
+    knownTextBlock: knownTextBlock,
     isMetadataOnly: isMetadataOnly
   };
 });
