@@ -116,8 +116,10 @@
     if (b && b.src === 'ia' && b.ident) return 'https://archive.org/download/' + b.ident + '/page/n0.jpg';
     return b.cover || b.olCover || '';
   }
+  /* No thumbnail-service fallback: for items without a thumbnail the archive
+     answers with a generic placeholder image, which looks like a broken card.
+     If the item's own first page is not available we draw the cover instead. */
   function coverFallback(b) {
-    if (b && b.src === 'ia' && b.ident) return 'https://archive.org/services/img/' + b.ident;
     return '';
   }
 
