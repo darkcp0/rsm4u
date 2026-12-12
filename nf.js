@@ -67,6 +67,16 @@
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
   function $(sel, r) { return (r || document).querySelector(sel); }
 
+  /* Archive descriptions are HTML fragments; the site shows plain text. */
+  function plain(text) {
+    var t = String(text || '');
+    t = t.replace(/<br\s*\/?>/gi, ' ').replace(/<\/(p|div|li)>/gi, ' ');
+    t = t.replace(/<[^>]*>/g, ' ');
+    t = t.replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&lt;/gi, '<')
+         .replace(/&gt;/gi, '>').replace(/&quot;/gi, '"').replace(/&#39;/gi, "'");
+    return t.replace(/\s+/g, ' ').trim();
+  }
+
   /* ---------- storage ---------- */
   function readJson(key, dflt) {
     try { var v = JSON.parse(localStorage.getItem(key) || 'null'); return v == null ? dflt : v; } catch (e) { return dflt; }
@@ -290,7 +300,7 @@
   }
 
   window.RSMnf = window.RSMnf || {};
-  window.RSMnf._util = { el: el, s: s, num: num, toast: toast, coverOf: coverOf, iaMeta: iaMeta, nfCard: nfCard, rowShell: rowShell, fillRow: fillRow, skeletonRow: skeletonRow, progressOf: progressOf, saveProgress: saveProgress, profile: profile, saveProfile: saveProfile, inList: inList, toggleList: toggleList, noteOpen: noteOpen };
+  window.RSMnf._util = { el: el, s: s, num: num, plain: plain, toast: toast, coverOf: coverOf, iaMeta: iaMeta, nfCard: nfCard, rowShell: rowShell, fillRow: fillRow, skeletonRow: skeletonRow, progressOf: progressOf, saveProgress: saveProgress, profile: profile, saveProfile: saveProfile, inList: inList, toggleList: toggleList, noteOpen: noteOpen };
 })();
 
 /* ---------- homepage: hero + rows ---------- */
@@ -365,7 +375,9 @@
     if (manifest.featured && manifest.featured.id) {
       out.push({ id: manifest.featured.id, ident: manifest.featured.id, src: 'ia', title: manifest.featured.t, author: manifest.featured.a || '' });
     }
-    triples(manifest.popular).forEach(function (b) { if (out.length < 5 && !out.some(function (o) { return o.id === b.id; })) out.push(b); });
+    triples(manifest.popular).forEach(function (b) {
+      if (out.length < 5 && String(b.title || '').length < 62 && !out.some(function (o) { return o.id === b.id; })) out.push(b);
+    });
     return out;
   }
 
@@ -460,7 +472,7 @@
       Promise.all([U.iaMeta(b.ident || b.id), A.fetchDescription ? A.fetchDescription(b) : Promise.resolve('')]).then(function (res) {
         if (seq !== index) return;
         var m = res[0], desc = res[1];
-        var text = (desc || (m && m.desc) || '').replace(/\s+/g, ' ').trim();
+        var text = plain(desc || (m && m.desc) || '');
         sub.textContent = text.length > 240 ? text.slice(0, 238) + '…' : text;
         var bits = [];
         if (b.author) bits.push(b.author);
@@ -678,8 +690,9 @@
     document.body.appendChild(p);
     place(p, anchor);
 
+    var mine = p;
     Promise.all([U.iaMeta(book.ident || book.id), A.fetchDescription ? A.fetchDescription(book) : Promise.resolve('')]).then(function (res) {
-      if (current !== book.id) return;
+      if (!mine.isConnected) return;
       var m = res[0], text = res[1] || (m && m.desc) || '';
       meta.innerHTML = '';
       if (m && m.pages > 1) meta.appendChild(el('span', 'nf-pill', num(m.pages) + ' ' + s('pages')));
@@ -687,7 +700,7 @@
       if (m && m.lang) meta.appendChild(el('span', 'nf-pill', m.lang.toUpperCase()));
       var ok = A.isReadable ? A.isReadable(book) : true;
       meta.appendChild(el('span', 'nf-pill ' + (ok ? 'is-ok' : 'is-off'), ok ? s('free') : s('metaOnly')));
-      desc.textContent = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 220);
+      desc.textContent = plain(text).slice(0, 220);
       place(p, anchor);
     });
   }
@@ -952,7 +965,7 @@
     Promise.all([U.iaMeta(book.ident || book.id), A.fetchDescription ? A.fetchDescription(book) : Promise.resolve('')]).then(function (res) {
       var m = res[0], text = res[1] || (m && m.desc) || '';
       desc.classList.remove('is-loading');
-      desc.textContent = String(text || '').replace(/\s+/g, ' ').trim() || (isAr() ? 'ما كاينش وصف مسجل لهاد الكتاب.' : 'No description recorded for this book.');
+      desc.textContent = plain(text) || (isAr() ? 'ما كاينش وصف مسجل لهاد الكتاب.' : 'No description recorded for this book.');
       meta.innerHTML = '';
       meta.appendChild(pill(readable ? s('free') : s('metaOnly'), readable ? 'is-ok' : 'is-off'));
       if (m && m.pages > 1) meta.appendChild(pill(num(m.pages) + ' ' + s('pages')));
@@ -1018,200 +1031,276 @@
   var I = window.RSMi18n, C = window.RSMcat, A = window.RSMapp;
   var U = window.RSMnf._util;
   var el = U.el, s = U.s, num = U.num;
+  var plain = U.plain || function (x) { return String(x || ''); };
 
-  var state = { q: '', cat: '', lang: '', status: '', author: '', seq: 0 };
+  var st = { q: '', cat: '', lang: '', status: '', age: '', sort: 'rel', seq: 0, iaPage: 1 };
 
-  function langOf(entry) {
-    if (entry[4] === 'en' || entry[4] === 'ar') return entry[4];
-    return /[\u0600-\u06FF]/.test(String(entry[0] || '')) ? 'ar' : 'en';
-  }
-  function shelfOf(entry) { return entry[5] || ''; }
-
-  function matches(entry) {
-    if (state.status === 'free' && entry[3] === 0) return false;
-    if (state.status === 'meta' && entry[3] !== 0) return false;
-    if (state.lang && langOf(entry) !== state.lang) return false;
-    if (state.cat && shelfOf(entry) && shelfOf(entry) !== state.cat) return false;
-    if (state.author && C.norm(entry[1] || '').indexOf(C.norm(state.author)) < 0) return false;
+  /* One-edit-away matching, so a wrong or missing letter still finds the book. */
+  function within1(a, b) {
+    if (a === b) return true;
+    var la = a.length, lb = b.length;
+    if (Math.abs(la - lb) > 1) return false;
+    var i = 0, j = 0, diff = 0;
+    while (i < la && j < lb) {
+      if (a[i] === b[j]) { i++; j++; continue; }
+      if (++diff > 1) return false;
+      if (la > lb) i++;
+      else if (lb > la) j++;
+      else { i++; j++; }
+    }
     return true;
   }
 
-  /* When the index has no shelf column yet, a category filter searches the
-     shelf's own records instead of pretending the whole index is tagged. */
-  function searchShelf(shelfId, q, limit) {
-    var shelf = A.shelfById ? A.shelfById(shelfId) : null;
-    if (!shelf) return Promise.resolve([]);
-    var needle = C.norm(q);
+  function fuzzy(entries, needle) {
+    if (needle.length < 4) return [];
     var out = [];
-    var chunk = 120, tried = 0;
-    function step() {
-      if (out.length >= limit || tried >= 6) return Promise.resolve(out);
-      return A.loadRange(shelf, tried * chunk, chunk).then(function (rows) {
-        tried++;
-        (rows || []).forEach(function (b) {
-          if (!b || b.hidden) return;
-          var hay = C.norm((b.title || '') + ' ' + (b.author || ''));
-          if (needle && hay.indexOf(needle) < 0) return;
-          if (out.length < limit) out.push(b);
-        });
-        return step();
-      }).catch(function () { return out; });
+    for (var i = 0; i < entries.length && out.length < 40; i++) {
+      var e = entries[i];
+      if (!e || !e[2]) continue;
+      var words = C.norm(e[0]).split(' ');
+      var hit = false;
+      for (var w = 0; w < words.length && !hit; w++) {
+        if (words[w].length >= 3 && within1(words[w], needle)) hit = true;
+      }
+      if (!hit && C.norm(e[1] || '')) {
+        var aw = C.norm(e[1]).split(' ');
+        for (var k = 0; k < aw.length && !hit; k++) if (aw[k].length >= 4 && within1(aw[k], needle)) hit = true;
+      }
+      if (hit) out.push(e);
     }
-    return step();
+    return out;
+  }
+
+  function langOf(e) {
+    if (e[4] === 'e') return 'en';
+    if (e[4] === 'a') return 'ar';
+    return /[\u0600-\u06FF]/.test(String(e[0] || '')) ? 'ar' : 'en';
+  }
+  function ageOf(e) { return e[6] === 'c' ? 'kids' : ''; }
+  function popOf(e) { return typeof e[7] === 'number' ? e[7] : 5; }
+
+  function keep(e) {
+    if (st.status === 'free' && e[3] === 0) return false;
+    if (st.status === 'meta' && e[3] !== 0) return false;
+    if (st.lang && langOf(e) !== st.lang) return false;
+    if (st.cat && typeof e[5] === 'number' && C.shelfFromCode && C.shelfFromCode(e[5]) !== st.cat) return false;
+    if (st.age === 'kids' && ageOf(e) !== 'kids') return false;
+    if (st.age === 'unknown' && ageOf(e) === 'kids') return false;
+    return true;
+  }
+
+  function sortHits(list) {
+    if (st.sort === 'popular') list.sort(function (a, b) { return popOf(b) - popOf(a); });
+    if (st.sort === 'title') list.sort(function (a, b) { return C.norm(a[0]).localeCompare(C.norm(b[0])); });
+    if (st.sort === 'author') list.sort(function (a, b) { return C.norm(a[1] || '').localeCompare(C.norm(b[1] || '')); });
+    return list;
   }
 
   function renderSearch(main, q) {
     main.innerHTML = '';
-    state.q = q || '';
+    st.q = q || '';
+    st.seq++;
     var wrap = el('section', 'nf-search');
     var box = el('div', 'nf-search-box');
     box.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><line x1="16.5" y1="16.5" x2="21" y2="21"></line></svg>';
     var input = el('input');
     input.type = 'search';
-    input.value = state.q;
+    input.value = st.q;
     input.placeholder = s('searchPlaceholder');
     input.setAttribute('enterkeyhint', 'search');
     input.setAttribute('aria-label', s('searchTitle'));
+    input.setAttribute('autocomplete', 'off');
     box.appendChild(input);
     wrap.appendChild(box);
 
+    var suggest = el('div', 'nf-suggest');
+    suggest.hidden = true;
+    wrap.appendChild(suggest);
+
     var filters = el('div', 'nf-filters');
-    var catSel = el('select');
-    catSel.setAttribute('aria-label', s('cat'));
-    var optAll = el('option', null, s('cat') + ': ' + s('all'));
-    optAll.value = '';
-    catSel.appendChild(optAll);
-    ((A.state.manifest && A.state.manifest.shelves) || []).forEach(function (sh) {
-      var o = el('option', null, (I.getLang() === 'ar' ? sh.ar : sh.en) + ' (' + num(sh.count) + ')');
-      o.value = sh.id;
-      catSel.appendChild(o);
-    });
-    catSel.value = state.cat;
-    filters.appendChild(catSel);
-
-    function chipGroup(key, options) {
-      options.forEach(function (pair) {
-        var b = el('button', 'nf-chip' + (state[key] === pair[1] ? ' is-on' : ''), pair[0]);
-        b.type = 'button';
-        b.addEventListener('click', function () {
-          state[key] = state[key] === pair[1] ? '' : pair[1];
-          Array.prototype.forEach.call(b.parentNode.children, function (c) { c.classList.remove('is-on'); });
-          if (state[key]) b.classList.add('is-on');
-          run();
-        });
-        filters.appendChild(b);
+    function select(label, options, onPick, current) {
+      var sel = el('select');
+      sel.setAttribute('aria-label', label);
+      options.forEach(function (p) {
+        var o = el('option', null, p[0]);
+        o.value = p[1];
+        if (p[1] === current) o.selected = true;
+        sel.appendChild(o);
       });
+      sel.addEventListener('change', function () { onPick(sel.value); });
+      filters.appendChild(sel);
+      return sel;
     }
-    chipGroup('lang', [[s('arabic'), 'ar'], [s('english'), 'en']]);
-    chipGroup('status', [[s('free'), 'free'], [s('metaOnly'), 'meta']]);
-
-    var author = el('input');
-    author.type = 'search';
-    author.placeholder = s('author');
-    author.setAttribute('aria-label', s('author'));
-    filters.appendChild(author);
+    var catOptions = [[s('cat') + ': ' + s('all'), '']];
+    ((A.state.manifest && A.state.manifest.shelves) || []).forEach(function (sh) {
+      catOptions.push([(I.getLang() === 'ar' ? sh.ar : sh.en) + ' (' + num(sh.count) + ')', sh.id]);
+    });
+    select(s('cat'), catOptions, function (v) { st.cat = v; run(); }, st.cat);
+    select(s('lang'), [[s('lang') + ': ' + s('all'), ''], [s('arabic'), 'ar'], [s('english'), 'en']], function (v) { st.lang = v; run(); }, st.lang);
+    select(isAr() ? 'العمر' : 'Age', [[isAr() ? 'العمر: الكل' : 'Age: all', ''], [isAr() ? 'أطفال' : 'Children', 'kids'], [isAr() ? 'غير محدد' : 'Unlabelled', 'unknown']], function (v) { st.age = v; run(); }, st.age);
+    select(s('status'), [[s('status') + ': ' + s('all'), ''], [s('free'), 'free'], [s('metaOnly'), 'meta']], function (v) { st.status = v; run(); }, st.status);
+    select(isAr() ? 'ترتيب' : 'Sort', [[isAr() ? 'الأدق أولاً' : 'Relevance', 'rel'], [isAr() ? 'الأكثر قراءة' : 'Most read', 'popular'], [isAr() ? 'حسب العنوان' : 'Title', 'title'], [isAr() ? 'حسب المؤلف' : 'Author', 'author']], function (v) { st.sort = v; run(); }, st.sort);
     wrap.appendChild(filters);
 
     var count = el('p', 'nf-search-count', s('searching'));
     wrap.appendChild(count);
     var grid = el('div', 'nf-results');
     wrap.appendChild(grid);
-    var more = el('button', 'nf-btn is-ghost', isAr() ? 'المزيد من Open Library' : 'More from Open Library');
-    more.type = 'button';
-    more.style.marginTop = '22px';
-    wrap.appendChild(more);
+
+    var liveHead = el('div', 'nf-row-head');
+    liveHead.style.marginTop = '26px';
+    liveHead.appendChild(el('h2', null, isAr() ? 'من الأرشيف مباشرة' : 'Straight from the archive'));
+    var liveTag = el('span', 'nf-pill is-ok', isAr() ? 'لايف' : 'live');
+    liveHead.appendChild(liveTag);
+    wrap.appendChild(liveHead);
+    var liveNote = el('p', 'nf-note', isAr() ? 'نتائج من archive.org لكل ما ليس فالفهرس المحلي.' : 'archive.org results for everything outside the local index.');
+    wrap.appendChild(liveNote);
     var liveGrid = el('div', 'nf-results');
-    liveGrid.style.marginTop = '14px';
     wrap.appendChild(liveGrid);
+    var liveMore = el('button', 'nf-btn is-ghost', isAr() ? 'المزيد' : 'More');
+    liveMore.type = 'button';
+    liveMore.style.marginTop = '16px';
+    liveMore.hidden = true;
+    wrap.appendChild(liveMore);
     main.appendChild(wrap);
+
     function isAr() { return I.getLang() === 'ar'; }
 
-    catSel.addEventListener('change', function () { state.cat = catSel.value; run(); });
-    var authorTimer = null;
-    author.addEventListener('input', function () {
-      clearTimeout(authorTimer);
-      authorTimer = setTimeout(function () { state.author = author.value.trim(); run(); }, 220);
-    });
-    var timer = null;
-    input.addEventListener('input', function () {
-      clearTimeout(timer);
-      timer = setTimeout(function () {
-        state.q = input.value.trim();
-        try { history.replaceState(null, '', '#/search?q=' + encodeURIComponent(state.q)); } catch (e) {}
-        run();
-      }, 170);
-    });
-    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); state.q = input.value.trim(); run(); } });
-
-    more.addEventListener('click', function () {
-      more.disabled = true;
-      more.textContent = s('searching');
-      fetchLive(state.q, liveGrid).then(function () { more.remove(); }).catch(function () { more.remove(); });
-    });
-
-    function paint(books, total) {
-      grid.innerHTML = '';
-      if (!books.length) { grid.appendChild(el('p', 'nf-note', s('noResults'))); return; }
-      var frag = document.createDocumentFragment();
-      books.forEach(function (b) { frag.appendChild(U.nfCard(b)); });
-      grid.appendChild(frag);
+    /* --- suggestions: reuse the letter files already fetched --- */
+    var sugTimer = null;
+    function showSuggest(entries, needle) {
+      suggest.innerHTML = '';
+      if (!entries.length || !needle) { suggest.hidden = true; return; }
+      var seen = {};
+      var rows = 0;
+      entries.slice(0, 60).forEach(function (e) {
+        if (rows >= 7) return;
+        var title = String(e[0] || '');
+        if (seen[C.norm(title)]) return;
+        seen[C.norm(title)] = 1;
+        rows++;
+        var b = el('button', 'nf-suggest-row');
+        b.type = 'button';
+        b.appendChild(el('span', null, title));
+        if (e[1]) b.appendChild(el('small', null, e[1]));
+        b.addEventListener('click', function () {
+          input.value = title;
+          st.q = title;
+          suggest.hidden = true;
+          run();
+        });
+        suggest.appendChild(b);
+      });
+      suggest.hidden = !rows;
     }
 
+    /* --- local search --- */
     function run() {
-      var seq = ++state.seq;
-      if (!state.q && !state.cat) { count.textContent = ''; grid.innerHTML = ''; return; }
+      var seq = ++st.seq;
+      var needle = C.norm(st.q);
+      if (!needle) {
+        count.textContent = '';
+        grid.innerHTML = '';
+        suggest.hidden = true;
+        liveGrid.innerHTML = '';
+        liveMore.hidden = true;
+        return;
+      }
       count.textContent = s('searching');
-      if (state.cat && state.q) {
-        /* Category + text: search that shelf's records, which is exact. */
-        searchShelf(state.cat, state.q, 60).then(function (books) {
-          if (seq !== state.seq) return;
-          count.textContent = num(books.length) + ' ' + s('results');
-          paint(books);
-        });
-        return;
-      }
-      if (!state.q && state.cat) {
-        searchShelf(state.cat, '', 60).then(function (books) {
-          if (seq !== state.seq) return;
-          count.textContent = num(books.length) + ' ' + s('results');
-          paint(books);
-        });
-        return;
-      }
-      A.doSearch(state.q).then(function (hits) {
-        if (seq !== state.seq) return;
-        var kept = hits.filter(matches);
-        count.textContent = num(kept.length) + ' ' + s('results') + (kept.length !== hits.length ? ' · ' + num(hits.length) + ' ' + (isAr() ? 'قبل الفلترة' : 'before filters') : '');
-        var books = kept.slice(0, 90).map(function (e) {
-          return { id: e[2], ident: e[2], src: 'ia', title: e[0], author: e[1], _lite: true, _rd: e[3] !== 0 };
-        });
-        paint(books);
+      A.doSearch(st.q).then(function (hits) {
+        if (seq !== st.seq) return;
+        var kept = hits.filter(keep);
+        /* One wrong letter: widen to one-edit matches before saying nothing. */
+        if (kept.length < 6) {
+          var extra = fuzzy(hits.length ? hits : [], needle);
+          if (!extra.length) {
+            var buckets = C.bucketsFor(st.q, 4).map(function (b) { return C.qName(b); });
+            Promise.all(buckets.map(function (f) { return fetch(f, { cache: 'force-cache' }).then(function (r) { return r.ok ? r.json() : []; }).catch(function () { return []; }); }))
+              .then(function (files) {
+                var pool = [];
+                files.forEach(function (f) { pool = pool.concat(f || []); });
+                extra = fuzzy(pool, needle).filter(keep);
+                paint(kept.concat(extra));
+              });
+            return;
+          }
+          kept = kept.concat(extra.filter(keep));
+        }
+        paint(kept);
       }).catch(function () {
-        if (seq !== state.seq) return;
+        if (seq !== st.seq) return;
         count.textContent = '';
         grid.innerHTML = '';
         grid.appendChild(el('p', 'nf-note', s('noResults')));
       });
     }
 
+    function paint(hits) {
+      var seen = {};
+      var uniq = [];
+      hits.forEach(function (e) { if (!seen[e[2]]) { seen[e[2]] = 1; uniq.push(e); } });
+      sortHits(uniq);
+      count.textContent = num(uniq.length) + ' ' + s('results');
+      grid.innerHTML = '';
+      if (!uniq.length) { grid.appendChild(el('p', 'nf-note', s('noResults'))); }
+      var frag = document.createDocumentFragment();
+      uniq.slice(0, 90).forEach(function (e) {
+        frag.appendChild(U.nfCard({ id: e[2], ident: e[2], src: 'ia', title: e[0], author: e[1], _lite: true, _rd: e[3] !== 0 }));
+      });
+      grid.appendChild(frag);
+      /* A thin local shelf gets live archive results underneath it. */
+      if (uniq.length < 12) liveSearch(1, true);
+      else { liveGrid.innerHTML = ''; liveMore.hidden = true; liveNote.hidden = true; }
+    }
+
+    /* --- live archive.org results, clearly separate and paged --- */
+    function liveSearch(pageNo, reset) {
+      st.iaPage = pageNo;
+      liveNote.hidden = false;
+      liveMore.hidden = true;
+      if (reset) liveGrid.innerHTML = '<p class="nf-note">' + (isAr() ? 'كنقلب فالأرشيف…' : 'Searching the archive…') + '</p>';
+      var langQ = st.lang === 'ar' ? ' AND language:ara' : (st.lang === 'en' ? ' AND language:eng' : '');
+      var url = 'https://archive.org/advancedsearch.php?q=' + encodeURIComponent('(title:(' + st.q + ') OR creator:(' + st.q + ')) AND mediatype:texts' + langQ) +
+        '&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=year&fl[]=downloads&rows=20&page=' + pageNo + '&output=json';
+      fetch(url, { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+        var docs = (d && d.response && d.response.docs) || [];
+        if (reset) liveGrid.innerHTML = '';
+        docs.forEach(function (doc) {
+          var book = { id: doc.identifier, ident: doc.identifier, src: 'ia', title: doc.title || doc.identifier, author: Array.isArray(doc.creator) ? doc.creator[0] : (doc.creator || '') };
+          liveGrid.appendChild(U.nfCard(book));
+        });
+        if (!docs.length && reset) liveGrid.innerHTML = '<p class="nf-note">' + s('noResults') + '</p>';
+        liveMore.hidden = docs.length < 20;
+      }).catch(function () {
+        if (reset) liveGrid.innerHTML = '<p class="nf-note">' + (isAr() ? 'ما قدرناش نوصلو للأرشيف.' : 'The archive did not answer.') + '</p>';
+        liveMore.hidden = true;
+      });
+    }
+    liveMore.addEventListener('click', function () { liveSearch(st.iaPage + 1, false); });
+
+    var timer = null;
+    input.addEventListener('input', function () {
+      clearTimeout(timer);
+      var value = input.value;
+      timer = setTimeout(function () {
+        st.q = value.trim();
+        try { history.replaceState(null, '', '#/search?q=' + encodeURIComponent(st.q)); } catch (e) {}
+        if (st.q.length >= 2) {
+          clearTimeout(sugTimer);
+          sugTimer = setTimeout(function () {
+            A.doSearch(st.q).then(function (hits) { if (input.value.trim() === st.q) showSuggest(hits, C.norm(st.q)); }).catch(function () {});
+          }, 260);
+        } else suggest.hidden = true;
+        run();
+      }, 200);
+    });
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); clearTimeout(timer); st.q = input.value.trim(); suggest.hidden = true; run(); }
+      if (e.key === 'Escape') suggest.hidden = true;
+    });
+
     run();
     if (!q) setTimeout(function () { input.focus(); }, 60);
-  }
-
-  function fetchLive(q, grid) {
-    var url = 'https://openlibrary.org/search.json?limit=24&fields=key,title,author_name,first_publish_year,cover_i,ebook_access&q=' + encodeURIComponent(q);
-    return fetch(url, { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (d) {
-      grid.innerHTML = '';
-      (d.docs || []).forEach(function (doc) {
-        var id = 'ol' + String(doc.key || '').replace('/works/', '');
-        var book = {
-          id: id, src: 'o', title: doc.title || '', author: (doc.author_name && doc.author_name[0]) || '',
-          cover: doc.cover_i ? 'https://covers.openlibrary.org/b/id/' + doc.cover_i + '-L.jpg' : ''
-        };
-        grid.appendChild(U.nfCard(book));
-      });
-      if (!(d.docs || []).length) grid.appendChild(el('p', 'nf-note', s('noResults')));
-    });
   }
 
   window.RSMnf.renderSearch = renderSearch;

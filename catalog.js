@@ -33,6 +33,10 @@
     t = t.replace(/\u0626/g, '\u064a');                     /* ئ -> ي */
     t = t.replace(/\u0624/g, '\u0648');                     /* ؤ -> و */
     t = t.replace(/\u0629/g, '\u0647');                     /* ة -> ه */
+    /* Arabic-Indic and Extended Arabic-Indic digits become ASCII digits, so a
+       query typed with ٠١٢٣ matches a title stored with 0123. */
+    t = t.replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); });
+    t = t.replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); });
     t = t.replace(/[^\p{L}\p{N}]+/gu, ' ');
     return t.replace(/\s+/g, ' ').trim();
   }

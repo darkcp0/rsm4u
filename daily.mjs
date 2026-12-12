@@ -427,13 +427,16 @@ function rangesFor(shelfNames) {
    download a shard to know a book's language or shelf. */
 function entryFor(b) {
   const readable = !b.comic || b.readable === true;
+  const pop = Math.min(9, Math.max(0, Math.floor(Math.log10((b.downloads || 0) + 1))));
   return [
     String(b.title || '').slice(0, 60),
     String(b.author || '').slice(0, 28),
     b.id,
     readable ? 1 : 0,
     b.lang === 'en' ? 'e' : 'a',
-    cat.shelfCode(shelfOf(b))
+    cat.shelfCode(shelfOf(b)),
+    b.kids ? 'c' : '',
+    pop
   ];
 }
 
