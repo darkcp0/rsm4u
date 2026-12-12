@@ -140,6 +140,9 @@
     return out.map(function (o) { return o.e; });
   }
 
+  var SHOW_ENGLISH_BOOKS = false;
+  function publicLanguage(b) { return SHOW_ENGLISH_BOOKS || !b || (b.lang !== 'en' && b.lang !== 'eng'); }
+
   /* One fixed order for the shelves, so the search index can carry a shelf as
      a single number and both the importer and the site decode it the same way. */
   var SHELF_ORDER = ['novels', 'stories', 'kids', 'religion', 'history', 'literature',
@@ -151,6 +154,8 @@
 
   return {
     SHELF_ORDER: SHELF_ORDER,
+    SHOW_ENGLISH_BOOKS: SHOW_ENGLISH_BOOKS,
+    publicLanguage: publicLanguage,
     shelfCode: shelfCode,
     shelfFromCode: shelfFromCode,
     SHARD_SIZE: SHARD_SIZE,
