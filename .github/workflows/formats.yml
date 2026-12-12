@@ -1,0 +1,63 @@
+name: Formats
+
+# Records which catalogue items really carry a text layer, from each item's own
+# file inventory on the archive. The build reads data/formats.json and stamps the
+# has-text flag in the index from it, so the site can offer a listen button only
+# where a machine can actually read the words.
+#
+# Its own job, like descriptions: the daily build is already near its ceiling.
+on:
+  schedule:
+    # 03:37 UTC, ahead of descriptions (04:41) and the daily catalogue (05:17).
+    - cron: '37 3 * * *'
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: 'Records to look up this run'
+        type: string
+        default: '6000'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: formats
+  cancel-in-progress: false
+
+jobs:
+  formats:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Look up file formats
+        # Resumable: everything already decided is in data/formats.json, so a
+        # run that stops early loses nothing and the next one carries on.
+        env:
+          FORMATS_LIMIT: ${{ inputs.limit || '6000' }}
+        run: |
+          if [[ ! "$FORMATS_LIMIT" =~ ^[0-9]{1,5}$ ]] || (( 10#$FORMATS_LIMIT < 1 || 10#$FORMATS_LIMIT > 6000 )); then
+            echo "Format limit must be from 1 to 6000." >&2
+            exit 1
+          fi
+          python3 scripts/formats.py --root . --limit "$FORMATS_LIMIT"
+
+      - name: Commit
+        run: |
+          git config user.name "RSM4U catalogue bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/formats.json
+          if git diff --quiet --cached; then
+            echo "Nothing new to record today."
+          else
+            git commit -m "Formats: $(date -u +%Y-%m-%d)"
+            git pull --rebase --autostash origin main
+            git push
+          fi
