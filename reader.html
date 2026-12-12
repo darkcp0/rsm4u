@@ -1,1 +1,440 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RSM4U — قارئ الكتب</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0c10">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2308090c'/%3E%3Cpath d='M16 18h13a5 5 0 0 1 5 5v25a5 5 0 0 0-5-5H16z' fill='%23f2b23f'/%3E%3Cpath d='M48 18H35a5 5 0 0 0-5 5v25a5 5 0 0 1 5-5h13z' fill='%23f2b23f' opacity='.55'/%3E%3C/svg%3E">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b0c10; color: #e8e9ee; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Naskh Arabic", sans-serif; }
+  a { color: inherit; text-decoration: none; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  .bar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 8px 14px; background: rgba(11,12,16,.97); border-bottom: 1px solid rgba(255,255,255,.09); }
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; font-size: 13px; font-weight: 700;
+    background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.1); white-space: nowrap; }
+  .btn:hover { background: rgba(255,255,255,.15); }
+  .btn:disabled { opacity: .35; cursor: default; }
+  .btn-accent { background: #f2b23f; color: #1a1206; border-color: transparent; }
+  .title { flex: 1 1 160px; min-width: 0; font-size: 13.5px; font-weight: 750; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .title small { display: block; font-weight: 500; color: #a3a8b4; font-size: 11.5px; }
+  .stage { min-height: calc(100vh - 100px); padding: 10px 8px 100px; display: flex; justify-content: center; align-items: flex-start; }
+  .page-img { max-width: min(100%, 900px); width: auto; height: auto; background: #fff; border-radius: 4px;
+    box-shadow: 0 10px 40px rgba(0,0,0,.55); transition: width .15s; }
+  body.warm { background: #2a2419; }
+  body.warm .bar { background: rgba(42,36,25,.97); }
+  body.warm .page-img { filter: sepia(.12) brightness(.97); }
+  .pager { position: fixed; inset-inline: 0; bottom: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
+    gap: 8px; padding: 9px 12px calc(9px + env(safe-area-inset-bottom)); background: rgba(11,12,16,.96);
+    border-top: 1px solid rgba(255,255,255,.09); backdrop-filter: blur(10px); }
+  body.warm .pager { background: rgba(42,36,25,.96); }
+  .pos { font-size: 12.5px; color: #a3a8b4; min-width: 78px; text-align: center; }
+  .pager input { width: 58px; padding: 5px 6px; text-align: center; border-radius: 8px; background: #14161d;
+    border: 1px solid rgba(255,255,255,.14); color: #e8e9ee; font-size: 12.5px; }
+  .msg { max-width: 640px; margin: 70px auto; padding: 0 18px; text-align: center; color: #a3a8b4; font-size: 14.5px; line-height: 1.8; }
+  .msg a { color: #f2b23f; text-decoration: underline; }
+  .spinner { width: 24px; height: 24px; border: 2px solid rgba(255,255,255,.2); border-top-color: #f2b23f; border-radius: 50%; margin: 0 auto 14px; animation: spin .9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  iframe.reader-frame { width: 100%; height: calc(100vh - 50px); border: 0; background: #fff; }
+  #epub-viewer { max-width: 820px; margin: 0 auto; height: calc(100vh - 50px); }
+  .zoomwrap { overflow: auto; width: 100%; display: flex; justify-content: center; }
+  .textpage { width: 100%; max-width: 780px; background: #fdfdfb; color: #14161a; border-radius: 6px; padding: 30px 26px;
+    font-size: 17px; line-height: 1.95; white-space: pre-wrap; overflow-wrap: break-word; box-shadow: 0 10px 40px rgba(0,0,0,.5);
+    font-family: "Noto Naskh Arabic", Georgia, serif; }
+  body.warm .textpage { background: #f6efdf; color: #2a2318; }
+  .embednote { text-align: center; color: #a3a8b4; font-size: 12.5px; padding: 8px; }
+  .embednote a { color: #f2b23f; text-decoration: underline; }
+</style>
+</head>
+<body>
 
+<div class="bar">
+  <a class="btn" id="back-link" href="index.html">→ RSM4U</a>
+  <div class="title" id="reader-title">RSM4U</div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+    <button class="btn" id="zoom-out" type="button">−</button>
+    <button class="btn" id="zoom-in" type="button">+</button>
+    <button class="btn" id="warm" type="button">سيبيا</button>
+    <button class="btn" id="fullscreen" type="button">⤢</button>
+  </div>
+</div>
+
+<div class="stage" id="stage">
+  <div class="msg" id="msg"><div class="spinner"></div><span id="msg-text">كنفتح الكتاب…</span></div>
+</div>
+
+<div class="pager" id="pager" hidden>
+  <button class="btn" id="prev" type="button">‹ السابق</button>
+  <span class="pos" id="pos">1 / 1</span>
+  <input id="jump" type="number" min="1" inputmode="numeric" aria-label="رقم الصفحة">
+  <button class="btn" id="next" type="button">التالي ›</button>
+</div>
+
+<script src="rights.js"></script>
+<script src="i18n.js"></script>
+<script src="library.js"></script>
+<script>
+(function () {
+  'use strict';
+  var I = window.RSMi18n, L = window.RSM4Ulib;
+  var t = function (k, v) { return I.t(k, v); };
+  var params = new URLSearchParams(location.search);
+  var id = params.get('id') || '';
+  var stage = document.getElementById('stage');
+  var pager = document.getElementById('pager');
+  var posEl = document.getElementById('pos');
+  var titleEl = document.getElementById('reader-title');
+  var img = null;
+  var total = 0;          /* 0 = page count not known yet: the pager stays hidden */
+  var page = 0;
+  var zoom = 100;
+  var book = null;
+  var mode = 'image';     /* image | text | embed */
+  var chunks = null;
+  var fellBack = false;
+
+  function cleanTitle(s) {
+    if (!s) return '';
+    var t = String(s);
+    t = t.replace(/\s*[:|\-–—]\s*Free Download, Borrow, and Streaming.*$/i, '');
+    t = t.replace(/\s*[:|\-–—]\s*Internet Archive.*$/i, '');
+    t = t.replace(/\bFree Download, Borrow, and Streaming\b/gi, '');
+    t = t.replace(/\bInternet Archive\b/gi, '');
+    t = t.replace(/\s*[:|\-–—]\s*Free Download\b.*$/i, '');
+    t = t.replace(/\[(?:microform|electronic resource|electronic text|text|sound recording|manuscript|electronic|cd-rom)[^\]]{0,40}\]/gi, '');
+    t = t.replace(/\((?:microform|electronic resource|electronic text)\)/gi, '');
+    var parts = t.split(/\s+[-–—]\s+/);
+    if (parts.length === 2) {
+      var a = parts[0].trim(), b = parts[1].trim();
+      var al = a.toLowerCase(), bl = b.toLowerCase();
+      if (al === bl || al.indexOf(bl) === 0 || bl.indexOf(al) === 0) t = a.length >= b.length ? a : b;
+    }
+
+    var p2 = t.split(/\s+[-–—]\s+/);
+    if (p2.length === 2) {
+      var ar = /[\u0600-\u06FF]/, x = p2[0].trim(), y = p2[1].trim();
+      if (ar.test(x) && !ar.test(y) && y.split(/\s+/).length <= 6) t = x;
+      else if (ar.test(y) && !ar.test(x) && x.split(/\s+/).length <= 6) t = y;
+    }
+
+    var m = t.match(/^(.*[\u0600-\u06FF].*?)\s+([A-Za-z][A-Za-z0-9.'\- ]{0,30})$/);
+    if (m && m[1].length > m[2].length * 2) t = m[1];
+    return t.replace(/\s{2,}/g, ' ').replace(/^[\s:;,.\-–—]+/, '').replace(/[\s:;,.\-–—]+$/, '').trim();
+  }
+  function setTitle(main, sub) {
+    titleEl.textContent = main || 'RSM4U';
+    if (sub) { var s = document.createElement('small'); s.textContent = sub; titleEl.appendChild(s); }
+    document.title = (main || 'RSM4U') + ' — RSM4U';
+  }
+  function fail(html) { stage.innerHTML = '<div class="msg">' + html + '</div>'; pager.hidden = true; }
+  function loading() {
+    stage.innerHTML = '<div class="msg"><div class="spinner"></div><span>' + t('reader.loading') + '</span></div>';
+    pager.hidden = true;
+  }
+
+  function pageUrl(i) {
+    return (book.page || ('https://archive.org/download/' + book.ident + '/page/n')) + i + '.jpg';
+  }
+  function metaUrl() {
+    return book.meta || ('https://archive.org/metadata/' + book.ident);
+  }
+
+  function updatePager() {
+    if (!total) { pager.hidden = true; return; }
+    posEl.textContent = (page + 1) + ' / ' + total;
+    document.getElementById('prev').disabled = page === 0;
+    document.getElementById('next').disabled = page >= total - 1;
+    document.getElementById('jump').value = page + 1;
+    pager.hidden = false;
+  }
+
+  function show(i) {
+    if (mode === 'text') return renderText(i);
+    if (!img) {
+      stage.innerHTML = '';
+      var wrap = document.createElement('div');
+      wrap.className = 'zoomwrap';
+      img = document.createElement('img');
+      img.className = 'page-img';
+      img.alt = '';
+      img.onerror = function () {
+        if (page === 0 && !fellBack) { fellBack = true; openText(); }
+      };
+      wrap.appendChild(img);
+      stage.appendChild(wrap);
+    }
+    if (total) page = Math.max(0, Math.min(total - 1, i));
+    else page = Math.max(0, i);
+    img.style.width = zoom + '%';
+    img.src = pageUrl(page);
+    updatePager();
+    var pre = new Image();
+    pre.src = pageUrl(page + 1);
+    window.scrollTo({ top: 0 });
+  }
+
+  /* Items with no page scans (born-digital books) ship a plain .txt in the item.
+     Render that text in our own reader instead of leaving a blank panel. */
+  function textCandidates(m) {
+    var files = (m && m.files) || [];
+    var out = [];
+    for (var i = 0; i < files.length; i++) {
+      var f = files[i];
+      if (!f || !f.name || !/\.txt$/i.test(f.name)) continue;
+      if (/_meta\.txt$/i.test(f.name)) continue;
+      out.push(f);
+    }
+    out.sort(function (a, b) {
+      var ad = /djvu/i.test(a.name) ? 1 : 0, bd = /djvu/i.test(b.name) ? 1 : 0;
+      if (ad !== bd) return bd - ad;
+      return (parseInt(b.size, 10) || 0) - (parseInt(a.size, 10) || 0);
+    });
+    return out.slice(0, 2).map(function (f) {
+      return 'https://archive.org/download/' + encodeURIComponent(book.ident) + '/' + encodeURIComponent(f.name);
+    });
+  }
+
+  function openText() {
+    mode = 'text';
+    img = null;
+    loading();
+    var urls = [];
+    function attempt(k) {
+      if (k >= urls.length) return Promise.reject(new Error('no-text'));
+      return fetch(urls[k])
+        .then(function (r) { if (!r.ok) throw new Error('http'); return r.text(); })
+        .then(function (txt) { if (!txt || txt.length < 200) throw new Error('empty'); return txt; })
+        .catch(function () { return attempt(k + 1); });
+    }
+    return fetch(metaUrl())
+      .then(function (r) { return r.json(); })
+      .then(function (m) {
+        urls = textCandidates(m);
+        if (!urls.length) throw new Error('no-text');
+        return attempt(0);
+      })
+      .then(function (txt) {
+        chunks = paginate(txt);
+        total = chunks.length;
+        renderText(0);
+      })
+      .catch(function () { noReader(); });
+  }
+
+  function paginate(txt) {
+    var paras = txt.replace(/\r/g, '').split(/\n{2,}/);
+    var out = [], buf = '';
+    for (var i = 0; i < paras.length; i++) {
+      var p = paras[i].replace(/[ \t]+/g, ' ').trim();
+      if (!p) continue;
+      if (buf.length + p.length > 3200 && buf) { out.push(buf.trim()); buf = ''; }
+      buf += p + '\n\n';
+    }
+    if (buf.trim()) out.push(buf.trim());
+    return out.length ? out : [txt.slice(0, 3000)];
+  }
+
+  function renderText(i) {
+    page = Math.max(0, Math.min(total - 1, i));
+    var d = document.getElementById('textpage');
+    if (!d) {
+      stage.innerHTML = '';
+      d = document.createElement('div');
+      d.className = 'textpage';
+      d.id = 'textpage';
+      d.setAttribute('dir', 'auto');
+      stage.appendChild(d);
+    }
+    d.textContent = chunks[page];
+    updatePager();
+    window.scrollTo({ top: 0 });
+  }
+
+  /* Nothing we can show here: say so and link to the archive, never a blank panel. */
+  function noReader() {
+    mode = 'embed';
+    var ident = (book && book.ident) || id;
+    var line = I.getLang() === 'ar'
+      ? 'هاد الكتاب ما عندوش صفحات مصورة فالنسخة الحرة ديالو.'
+      : 'This free copy has no page scans we can show here.';
+    fail('<p>' + line + '</p><p><a href="https://archive.org/details/' + encodeURIComponent(ident) +
+      '" target="_blank" rel="noopener">' + t('reader.iaPage') + '</a></p>');
+  }
+
+  function openPublic() {
+    fetch('books.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (data) {
+      var b = data.books && data.books[id];
+      if (!b) throw new Error('missing');
+      book = b;
+      setTitle(cleanTitle(b.title), cleanTitle(b.author || ''));
+      document.getElementById('back-link').href = 'index.html#/book/' + encodeURIComponent(id);
+      /* Comics: a full read needs public-domain or Creative Commons evidence in
+         the item's own archive metadata. rights.js fails closed, so an entry
+         with no verdict (or a blocked publisher/series) stays metadata-only. */
+      var gate = window.RSMrights;
+      var allowed = gate ? gate.allowsReader(b) : !b.comic;
+      if (!allowed) {
+        fail('<p>' + t('reader.rights') + '</p><p><a href="' +
+          (b.details || ('https://archive.org/details/' + encodeURIComponent(b.ident || b.id))) +
+          '" target="_blank" rel="noopener">' + t('reader.iaPage') + '</a></p>');
+        return;
+      }
+      var known = cachedPages(b.id || b.ident);
+      if (known > 1) {
+        total = known;
+        show(0);
+        return null;
+      }
+      /* Show page 1 at once, but no page number until the real count arrives. */
+      total = 0;
+      show(0);
+      return discoverPages(b).then(function (n) {
+        total = n;
+        rememberPages(b.id || b.ident, total);
+        updatePager();
+      }).catch(function () {
+        if (!fellBack) { fellBack = true; openText(); }
+      });
+    }).catch(function () {
+      fail('<p>' + t('reader.failed') + '</p><p><a href="index.html">RSM4U</a></p>');
+    });
+  }
+
+  /* Page count: item metadata, then the IIIF manifest, then a bounded probe. */
+  function cachedPages(id) {
+    try { var v = localStorage.getItem('rsm4u.pages.' + id); return v ? parseInt(v, 10) : 0; } catch (e) { return 0; }
+  }
+  function rememberPages(id, n) {
+    try { if (n > 1) localStorage.setItem('rsm4u.pages.' + id, String(n)); } catch (e) {}
+  }
+
+  function discoverPages(b) {
+    var known = cachedPages(b.id || b.ident);
+    if (known > 1) return Promise.resolve(known);
+    return fetch(metaUrl(), { cache: 'force-cache' })
+      .then(function (r) { return r.json(); })
+      .then(function (m) {
+        var n = parseInt(m && m.metadata && m.metadata.imagecount, 10);
+        return n >= 2 ? n : 0;
+      })
+      .catch(function () { return 0; })
+      .then(function (n) {
+        if (n) return n;
+        return fetch('https://iiif.archive.org/iiif/3/' + encodeURIComponent(b.ident) + '/manifest.json', { cache: 'force-cache' })
+          .then(function (r) { return r.json(); })
+          .then(function (man) { return (man && man.items && man.items.length) || 0; })
+          .catch(function () { return 0; });
+      })
+      .then(function (n) {
+        if (n >= 2) return n;
+        return probePages(b).then(function (count) {
+          if (count < 1) throw new Error('no-pages');
+          return count;
+        });
+      });
+  }
+
+  function probePages(b) {
+    var i = 0;
+    function step() {
+      if (i >= 400) return Promise.resolve(i);
+      return new Promise(function (resolve) {
+        var probe = new Image();
+        probe.onload = function () { i++; resolve(step()); };
+        probe.onerror = function () { resolve(i); };
+        probe.src = pageUrl(i);
+      });
+    }
+    return step();
+  }
+
+  function openLocal() {
+    L.get(id).then(function (rec) {
+      if (!rec || !rec.file) throw new Error('missing');
+      setTitle(cleanTitle(rec.title), cleanTitle(rec.author || ''));
+      document.getElementById('back-link').href = 'index.html#/book/' + encodeURIComponent(id);
+      var url = URL.createObjectURL(rec.file);
+      if (rec.format === 'pdf') {
+        stage.innerHTML = '';
+        /* Some mobile browsers do not render PDFs in an iframe; offer the viewer. */
+        var bar = document.createElement('div');
+        bar.style.cssText = 'display:flex;gap:8px;justify-content:center;padding:8px;flex-wrap:wrap';
+        var openBtn = document.createElement('a');
+        openBtn.className = 'btn btn-accent btn-small';
+        openBtn.href = url;
+        openBtn.target = '_blank';
+        openBtn.rel = 'noopener';
+        openBtn.textContent = I.getLang() === 'ar' ? 'فتح فالعارض' : 'Open in viewer';
+        bar.appendChild(openBtn);
+        stage.appendChild(bar);
+        var f = document.createElement('iframe');
+        f.className = 'reader-frame';
+        f.src = url;
+        f.title = rec.title || 'PDF';
+        stage.appendChild(f);
+        pager.hidden = true;
+        return;
+      }
+      stage.innerHTML = '<div id="epub-viewer"></div>';
+      pager.hidden = true;
+      var s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/epubjs@0.3.93/dist/epub.min.js';
+      s.onload = function () {
+        try {
+          var eb = window.ePub(url);
+          var rendition = eb.renderTo('epub-viewer', { width: '100%', height: '100%' });
+          rendition.display();
+        } catch (e) {
+          fail('<p>' + t('reader.epubFailed') + '</p><p><a href="' + url + '" download>' + t('reader.download') + '</a></p>');
+        }
+      };
+      s.onerror = function () {
+        fail('<p>' + t('reader.epubFailed') + '</p><p><a href="' + url + '" download>' + t('reader.download') + '</a></p>');
+      };
+      document.head.appendChild(s);
+    }).catch(function () { fail('<p>' + t('reader.failed') + '</p><p><a href="index.html">RSM4U</a></p>'); });
+  }
+
+  document.getElementById('next').addEventListener('click', function () { show(page + 1); });
+  document.getElementById('prev').addEventListener('click', function () { show(page - 1); });
+  document.getElementById('zoom-in').addEventListener('click', function () { zoom = Math.min(250, zoom + 15); if (img) img.style.width = zoom + '%'; });
+  document.getElementById('zoom-out').addEventListener('click', function () { zoom = Math.max(35, zoom - 15); if (img) img.style.width = zoom + '%'; });
+  document.getElementById('warm').addEventListener('click', function () {
+    document.body.classList.toggle('warm');
+    try { localStorage.setItem('rsm4u.reader.warm', document.body.classList.contains('warm') ? '1' : '0'); } catch (e) {}
+  });
+  document.getElementById('fullscreen').addEventListener('click', function () {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+  });
+  document.getElementById('jump').addEventListener('change', function (e) {
+    var v = parseInt(e.target.value, 10);
+    if (v > 0) show(v - 1);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!total) return;
+    if (e.key === 'ArrowLeft' || e.key === 'PageDown') show(page + 1);
+    if (e.key === 'ArrowRight' || e.key === 'PageUp') show(page - 1);
+  });
+  /* swipe */
+  var x0 = null;
+  stage.addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; }, { passive: true });
+  stage.addEventListener('touchend', function (e) {
+    if (x0 === null) return;
+    var dx = e.changedTouches[0].clientX - x0;
+    if (Math.abs(dx) > 60) show(page + (dx < 0 ? 1 : -1));
+    x0 = null;
+  }, { passive: true });
+  try { if (localStorage.getItem('rsm4u.reader.warm') === '1') document.body.classList.add('warm'); } catch (e) {}
+
+  I.setLang(I.getLang());
+  if (!id) fail('<p><a href="index.html">RSM4U</a></p>');
+  else if (id.indexOf('my-') === 0) openLocal();
+  else openPublic();
+})();
+</script>
+</body>
+</html>
