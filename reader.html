@@ -316,7 +316,11 @@
        error path (text fallback, or the retry button) can run. */
     pre0.onerror = reveal;
     pre0.src = url;
-    setTimeout(function () { if (tok === showTok && stage.classList.contains('is-loading')) reveal(); }, 20000);
+    setTimeout(function () {
+      if (tok !== showTok || !stage.classList.contains('is-loading')) return;
+      ++showTok; stage.classList.remove('is-loading');
+      if (img && img.onerror) img.onerror();
+    }, 15000);
     applyFilters();
     updatePager();
     var pre = new Image();
@@ -500,7 +504,7 @@
         imageFlow();
 
         function imageFlow() {
-          var known = cachedPages(b.id || b.ident);
+          var known = Number(b.pages || b.imagecount || 0) || cachedPages(b.id || b.ident);
           if (known > 1) {
             total = known;
             show(start);
@@ -559,7 +563,7 @@
   }
 
   function discoverPages(b) {
-    var known = cachedPages(b.id || b.ident);
+    var known = Number(b.pages || b.imagecount || 0) || cachedPages(b.id || b.ident);
     if (known > 1) return Promise.resolve(known);
     return fetch(metaUrl(), { cache: 'force-cache' })
       .then(function (r) { return r.json(); })
