@@ -253,8 +253,10 @@
   }
 
   function addTile() {
+    /* No admin entry point on a public page: adding your own file is done from
+       the admin URL directly. */
     var a = el('a', 'card is-add');
-    a.href = 'admin.html#mine';
+    a.href = '#/';
     var art = el('div', 'card-art');
     art.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
     art.appendChild(el('p', null, t('mine.add')));

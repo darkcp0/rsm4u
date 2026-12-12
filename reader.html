@@ -566,9 +566,9 @@
     writeJson(PROG, all);
     try {
       var B = window.RSM4UBackend;
-      if (B && B.auth.user && B.auth.user() && B.progress) {
-        B.progress.set(rec.id, rec.page || 0, rec.pct || 0);
-      }
+      /* Called unconditionally: the helper keeps it local when nobody is signed
+         in and flushes the queue once a session is restored. */
+      if (B && B.progress) B.progress.set(rec.id, rec.page || 0, rec.pct || 0);
     } catch (e) {}
     var bar = document.getElementById('progressbar');
     if (bar) {

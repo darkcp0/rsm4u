@@ -331,7 +331,10 @@
     opts = opts || {};
     var sec = el('section', 'nf-row');
     var head = el('div', 'nf-row-head');
-    head.appendChild(el('h2', null, title));
+    var titleWrap = el('div');
+    titleWrap.appendChild(el('h2', null, title));
+    if (opts.blurb) titleWrap.appendChild(el('p', 'nf-row-blurb', opts.blurb));
+    head.appendChild(titleWrap);
     if (opts.more) {
       var more = el('a', null, opts.moreLabel || s('more'));
       more.href = opts.more;
@@ -416,6 +419,24 @@
   var el = U.el, s = U.s, num = U.num;
   var plain = U.plain || function (x) { return String(x || ''); };
 
+  /* One concrete line per shelf, so a row reads like a collection and not a
+     database dump. */
+  var SHELF_BLURB = {
+    novels: 'روايات عربية وعالمية كاملة، من كلاسيكيات نجيب محفوظ إلى سلاسل الجيب.',
+    comics: 'مانجا وكوميكس وروايات مصورة، تُقرأ عموديًا أو صفحة بصفحة.',
+    stories: 'قصص قصيرة ومجموعات تكفي لجلسة واحدة.',
+    science: 'علوم وطب وكتب معرفية، مبسطة ومتخصصة.',
+    kids: 'كتب أطفال ومقررات مدرسية مصورة.',
+    history: 'تاريخ وحضارة وسير أعلام.',
+    religion: 'كتب دينية وتراثية.',
+    poetry: 'دواوين شعرية من الجاهلي إلى الحديث.',
+    literature: 'أدب ونقد ودراسات لغوية.',
+    philosophy: 'فلسفة وفكر ومنطق.',
+    medicine: 'طب وصحة ومراجع سريرية.',
+    language: 'معاجم وقواعد ولغة.',
+    'en-all': 'كتب إنجليزية من مشروع غوتنبرغ، تُقرأ داخل الموقع.'
+  };
+
   var ROWS = [
     { id: 'novels', ar: 'روايات لا تُنسى', en: 'Novels' },
     { id: 'comics', ar: 'مانجا وكوميكس', en: 'Manga & comics' },
@@ -481,12 +502,24 @@
   function heroCandidates(manifest) {
     var all = [];
     if (manifest.featured && manifest.featured.id) {
-      all.push({ id: manifest.featured.id, ident: manifest.featured.id, src: 'ia', title: manifest.featured.t, author: manifest.featured.a || '' });
+      all.push({ id: manifest.featured.id, ident: manifest.featured.id, src: 'ia', title: manifest.featured.t, author: manifest.featured.a || '', genres: manifest.featured.g || [] });
     }
     all = all.concat(triples(manifest.popular), triples(manifest.newest));
     /* Arabic first: this is an Arabic-first site, so an English title is only
        a hero when there is no Arabic candidate that fits. */
-    var fits = function (b) { return b && b.id && String(b.title || '').length < 62; };
+    /* The hero is for novels and literature: no devotional or reference works,
+       whatever their downloads say. */
+    var DEVOTIONAL = /(مصحف|قرآن|القران|تفسير|تجويد|حديث|سيرة النبي|موطأ|صحيح البخاري|فقه|عقيدة|فتوى|دعاء|أذكار|ترتيل|رواية عن نافع)/;
+    var fits = function (b) {
+      if (!b || !b.id) return false;
+      var title = String(b.title || '');
+      if (title.length >= 62) return false;
+      if (DEVOTIONAL.test(title)) return false;
+      var g = b.genres || [];
+      var literary = g.indexOf('novels') >= 0 || g.indexOf('literature') >= 0 || g.indexOf('stories') >= 0 || g.indexOf('poetry') >= 0;
+      if (g.length && !literary) return false;
+      return true;
+    };
     var out = [];
     var push = function (b) { if (out.length < 5 && fits(b) && !out.some(function (o) { return o.id === b.id; })) out.push(b); };
     all.filter(function (b) { return fits(b) && arabic(b.title); }).forEach(push);
@@ -522,10 +555,13 @@
     var copy = el('div', 'nf-hero-copy');
     var kicker = el('span', 'nf-kicker', s('featured'));
     var h1 = el('h1');
+    var tagline = el('p', 'nf-hero-tagline', isAr2()
+      ? 'مكتبة عربية مفتوحة: أكثر من 100 ألف كتاب ورواية وقصص مصورة، تُقرأ كاملة داخل الصفحة.'
+      : 'An open Arabic library: over 100,000 books, novels and comics, read in full inside the page.');
     var sub = el('p', 'nf-hero-sub');
     var meta = el('div', 'nf-hero-meta');
     var actions = el('div', 'nf-hero-actions');
-    copy.appendChild(kicker); copy.appendChild(h1); copy.appendChild(sub); copy.appendChild(meta); copy.appendChild(actions);
+    copy.appendChild(kicker); copy.appendChild(h1); copy.appendChild(tagline); copy.appendChild(sub); copy.appendChild(meta); copy.appendChild(actions);
     inner.appendChild(copy);
 
     var poster = el('div', 'nf-hero-poster');
@@ -690,7 +726,7 @@
 
     ROWS.forEach(function (r) {
       if (A.shelfById && !A.shelfById(r.id)) return;
-      plan.push({ key: r.id, title: shelfLabel(r.id), lazy: function () { return shelfBooks(r.id, 18); }, more: '#/shelf/' + encodeURIComponent(r.id), strict: true });
+      plan.push({ key: r.id, title: shelfLabel(r.id), blurb: SHELF_BLURB[r.id] || '', lazy: function () { return shelfBooks(r.id, 18); }, more: '#/shelf/' + encodeURIComponent(r.id), strict: true });
     });
 
     /* Infinite discovery: each time the reader nears the bottom, one more
@@ -738,7 +774,7 @@
     setTimeout(maybeMore, 800);
 
     plan.forEach(function (item) {
-      var shell = U.rowShell(item.title, { more: item.more });
+      var shell = U.rowShell(item.title, { more: item.more, blurb: item.blurb });
       rows.appendChild(shell.sec);
       if (item.books && item.books.length) { U.fillRow(shell.scroller, item.books, { strict: item.strict }); return; }
       shell.scroller.appendChild(U.skeletonRow(8));

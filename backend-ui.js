@@ -22,11 +22,11 @@
     if (!bar) return null;
     var btn = document.getElementById('nf-auth');
     if (!btn) {
-      btn = el('button', 'nf-btn is-ghost');
+      btn = el('button', 'nf-btn is-ghost nf-auth-mini');
       btn.id = 'nf-auth';
       btn.type = 'button';
-      btn.style.padding = '7px 12px';
-      btn.style.fontSize = '12.5px';
+      btn.style.padding = '6px 9px';
+      btn.style.fontSize = '13px';
       var anchor = bar.querySelector('.nf-avatar');
       if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(btn, anchor);
       else bar.appendChild(btn);
@@ -39,15 +39,18 @@
     var btn = authButton();
     if (!btn) return;
     var user = B.auth.user && B.auth.user();
+    /* A discreet icon: signed in shows the initial, signed out a person glyph.
+       No signup prompts, no labels in the header. */
     if (user) {
-      var name = (user.user_metadata && (user.user_metadata.full_name || user.user_metadata.name)) || user.email || t('حسابي', 'Account');
-      btn.textContent = String(name).split('@')[0].slice(0, 14);
-      btn.classList.add('is-on');
+      var name = (user.user_metadata && (user.user_metadata.full_name || user.user_metadata.name)) || user.email || '?';
       var unread = (B.status && B.status().unread) || 0;
-      btn.textContent += unread > 0 ? ' · ' + unread : '';
+      btn.textContent = String(name).trim().charAt(0).toUpperCase() + (unread > 0 ? '•' : '');
+      btn.classList.add('is-on');
+      btn.title = String(name);
     } else {
-      btn.textContent = t('دخول', 'Sign in');
+      btn.textContent = '👤';
       btn.classList.remove('is-on');
+      btn.title = t('الحساب', 'Account');
     }
   }
 
@@ -186,7 +189,7 @@
   U.saveProgress = function (id, rec) {
     baseSave(id, rec);
     try {
-      if (B.auth.user && B.auth.user() && rec && rec.page != null) {
+      if (B.progress && rec && rec.page != null) {
         B.progress.set(id, rec.page, rec.pct != null ? rec.pct : (rec.total ? rec.page / rec.total : 0));
       }
     } catch (e) {}
@@ -298,7 +301,8 @@
           g.appendChild(el('b', null, who + ' · ★ ' + avg));
           if (r.text) g.appendChild(el('span', null, String(r.text).slice(0, 160)));
           row.appendChild(g);
-          var vote = el('button', 'nf-mini', '👍 ' + (r.helpful || 0));
+          var voteCount = Array.isArray(r.review_votes) ? r.review_votes.length : (r.helpful || 0);
+          var vote = el('button', 'nf-mini', '👍 ' + voteCount);
           vote.type = 'button';
           vote.addEventListener('click', function () {
             if (!signedIn()) { U.toast(t('سجّل الدخول', 'Sign in first')); return; }
