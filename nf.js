@@ -17,7 +17,7 @@
   var STR = {
     ar: {
       featured: 'مختار اليوم', read: 'اقرأ الآن', resume: 'متابعة القراءة', mylist: 'أضف لقائمتي',
-      inlist: 'في القائمة', details: 'تفاصيل', more: 'عرض الكل', continueRow: 'متابعة القراءة',
+      inlist: 'في القائمة', suggested: 'مقترح لك', details: 'تفاصيل', more: 'عرض الكل', continueRow: 'متابعة القراءة',
       newest: 'أضيف حديثاً', popular: 'الأكثر قراءة', trending: 'رائج عندك', picks: 'اختيارات المحرر', legends: 'الأساطير',
       yourList: 'قائمتي', searchTitle: 'بحث', searchPlaceholder: 'ابحث عن كتاب أو رواية أو مانجا…',
       all: 'الكل', cat: 'القسم', lang: 'اللغة', status: 'الحالة', author: 'المؤلف',
@@ -38,7 +38,7 @@
     },
     en: {
       featured: 'Picked today', read: 'Read now', resume: 'Continue', mylist: 'Add to My List',
-      inlist: 'In My List', details: 'Details', more: 'See all', continueRow: 'Continue reading',
+      inlist: 'In My List', suggested: 'Suggested', details: 'Details', more: 'See all', continueRow: 'Continue reading',
       newest: 'Newly added', popular: 'Most read', trending: 'Trending for you', picks: "Editor's picks", legends: 'Legends',
       yourList: 'My List', searchTitle: 'Search', searchPlaceholder: 'Search a book, a novel, manga…',
       all: 'All', cat: 'Category', lang: 'Language', status: 'Status', author: 'Author',
@@ -304,8 +304,9 @@
     var artBox = art(book, 'nf-card-art');
     var badge = el('span', 'nf-card-tag');
     var readable = A && A.isReadable ? A.isReadable(book) : true;
-    badge.textContent = readable ? s('readBadge') : 'IA';
+    badge.textContent = book.__suggested ? s('suggested') : (readable ? s('readBadge') : 'IA');
     if (!readable) badge.style.color = 'var(--muted)';
+    if (book.__suggested) { badge.style.color = 'var(--accent)'; badge.style.borderColor = 'rgba(242,178,63,.5)'; }
     artBox.appendChild(badge);
     var info = el('button', 'nf-card-info', 'i');
     info.type = 'button';
@@ -565,6 +566,24 @@
     }).catch(function () { return []; });
   }
 
+  /* A short personal row must not read as an empty shelf. The gap is filled
+     with recommendations, each labelled "مقترح لك", so the row reads as full
+     without pretending those titles are the reader's own. */
+  function topUpPersonal(books, pool, want) {
+    want = want || 12;
+    var out = (books || []).slice();
+    if (out.length >= want || !pool || !pool.length) return out;
+    var have = {};
+    out.forEach(function (b) { if (b && b.id) have[b.id] = 1; });
+    for (var i = 0; i < pool.length && out.length < want; i++) {
+      var b = pool[i];
+      if (!b || !b.id || have[b.id]) continue;
+      have[b.id] = 1;
+      out.push({ id: b.id, ident: b.ident || b.id, src: b.src || 'ia', title: b.title || '', author: b.author || '', cover: b.cover || '', __suggested: true });
+    }
+    return out;
+  }
+
   function shelfLabel(id) {
     for (var i = 0; i < ROWS.length; i++) if (ROWS[i].id === id) return I.getLang() === 'ar' ? ROWS[i].ar : ROWS[i].en;
     return id;
@@ -788,11 +807,12 @@
       .sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); })
       .slice(0, 18)
       .map(function (r) { return { id: r.id, ident: r.id, src: 'ia', title: r.title || '', author: r.author || '', cover: r.cover || '' }; });
-    if (cont.length) plan.push({ key: 'continue', title: s('continueRow'), books: cont, eager: true, strict: true, personal: true });
+    if (cont.length) plan.push({ key: 'continue', title: s('continueRow'), books: topUpPersonal(cont, triples(manifest.popular), 12), eager: true, strict: true, personal: true });
 
     var p = U.profile();
     if (p.list && p.list.length) {
-      plan.push({ key: 'list', title: s('yourList'), books: p.list.map(function (x) { return { id: x.id, ident: x.id, src: 'ia', title: x.title, author: x.author, cover: x.cover }; }).slice(0, 18), eager: true, strict: true, personal: true });
+      var listBooks = p.list.map(function (x) { return { id: x.id, ident: x.id, src: 'ia', title: x.title, author: x.author, cover: x.cover }; }).slice(0, 18);
+      plan.push({ key: 'list', title: s('yourList'), books: topUpPersonal(listBooks, triples(manifest.popular), 12), eager: true, strict: true, personal: true });
     }
 
     var reads = (function () { try { return JSON.parse(localStorage.getItem('rsm4u.reads.v1') || '{}') || {}; } catch (e) { return {}; } })();
