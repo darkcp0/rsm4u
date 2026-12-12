@@ -499,8 +499,16 @@
   /* ---------- hero ---------- */
   function arabic(t) { return /[\u0600-\u06FF]/.test(String(t || '')); }
 
-  function heroCandidates(manifest) {
+  function heroCandidates(manifest, curated) {
     var all = [];
+    /* The curated famous works lead, so the hero is never an arbitrary upload. */
+    if (curated && curated.length) {
+      var pick = curated.filter(function (b) {
+        return b && b.id && String(b.title || '').length < 62 &&
+          !DEVOTIONAL_RE.test(String(b.title || '') + ' ' + String(b.author || ''));
+      }).slice(0, 5);
+      if (pick.length) return pick;
+    }
     if (manifest.featured && manifest.featured.id) {
       all.push({ id: manifest.featured.id, ident: manifest.featured.id, src: 'ia', title: manifest.featured.t, author: manifest.featured.a || '', genres: manifest.featured.g || [] });
     }
@@ -509,12 +517,12 @@
        a hero when there is no Arabic candidate that fits. */
     /* The hero is for novels and literature: no devotional or reference works,
        whatever their downloads say. */
-    var DEVOTIONAL = /(مصحف|قرآن|القران|تفسير|تجويد|حديث|سيرة النبي|موطأ|صحيح البخاري|فقه|عقيدة|فتوى|دعاء|أذكار|ترتيل|رواية عن نافع)/;
+    var DEVOTIONAL_RE = /(مصحف|قرآن|القران|تفسير|تجويد|حديث|سيرة النبي|موطأ|صحيح البخاري|فقه|عقيدة|فتوى|دعاء|أذكار|ترتيل|رواية عن نافع|مؤلفات|تحميل)/;
     var fits = function (b) {
       if (!b || !b.id) return false;
       var title = String(b.title || '');
       if (title.length >= 62) return false;
-      if (DEVOTIONAL.test(title)) return false;
+      if (DEVOTIONAL_RE.test(title)) return false;
       var g = b.genres || [];
       var literary = g.indexOf('novels') >= 0 || g.indexOf('literature') >= 0 || g.indexOf('stories') >= 0 || g.indexOf('poetry') >= 0;
       if (g.length && !literary) return false;
@@ -540,8 +548,8 @@
     return (bits.join(' · ') ? bits.join(' · ') + ' — ' : '') + tail;
   }
 
-  function renderHero(manifest, mount) {
-    var cands = heroCandidates(manifest);
+  function renderHero(manifest, mount, curated) {
+    var cands = heroCandidates(manifest, curated);
     if (!cands.length) return;
     var hero = el('section', 'nf-hero');
     var bg = el('div', 'nf-hero-bg');
@@ -677,6 +685,11 @@
   function renderHome(main) {
     var manifest = A.state.manifest || {};
     main.innerHTML = '';
+    /* The hero waits for the curated list: famous novels and literature only. */
+    var heroMount = el('div');
+    main.appendChild(heroMount);
+    loadLegends().then(function (list) { renderHero(manifest, heroMount, list); })
+      .catch(function () { renderHero(manifest, heroMount, null); });
     /* Coming back from a book: put the reader back where they were. */
     if (homeScroll > 0) {
       var restore = homeScroll;
@@ -684,7 +697,6 @@
       requestAnimationFrame(function () { window.scrollTo({ top: restore }); });
       setTimeout(function () { window.scrollTo({ top: restore }); }, 260);
     }
-    renderHero(manifest, main);
 
     var rows = el('div', 'nf-rows');
     main.appendChild(rows);

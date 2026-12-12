@@ -197,6 +197,10 @@
 
   function boot() {
     paintAuth();
+    /* Anything the reader wrote while signed out is flushed once the session
+       is restored, so a queued page turn lands in the database. */
+    try { B.auth.onChange(function () { if (B.progress && B.progress.flush) B.progress.flush(); }); } catch (e) {}
+    try { if (B.progress && B.progress.flush) B.progress.flush(); } catch (e) {}
     try { B.auth.onChange(function () { paintAuth(); mergeRemoteList(); }); } catch (e) {}
     try { B.notifications.onChange(function (n) { paintAuth(); }); } catch (e) {}
     if (B.auth.user && B.auth.user()) mergeRemoteList();
