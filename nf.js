@@ -16,7 +16,7 @@
   /* ---------- text ---------- */
   var STR = {
     ar: {
-      featured: 'مختار اليوم', read: 'اقرأ الآن', resume: 'متابعة القراءة', mylist: 'أضف لقائمتي',
+      featured: 'مختار اليوم', read: 'اقرأ الآن', resume: 'متابعة القراءة', mylist: 'أضف إلى قائمتي',
       inlist: 'في القائمة', suggested: 'مقترح لك', details: 'تفاصيل', more: 'عرض الكل', continueRow: 'متابعة القراءة', source: 'المصدر',
       newest: 'أضيف حديثاً', popular: 'الأكثر قراءة', trending: 'رائج عندك', picks: 'اختيارات المحرر', legends: 'الأساطير',
       yourList: 'قائمتي', searchTitle: 'بحث', searchPlaceholder: 'ابحث عن كتاب أو رواية أو مانجا…',
@@ -397,7 +397,7 @@
     var artBox = art(book, 'nf-card-art');
     var badge = el('span', 'nf-card-tag');
     var readable = A && A.isReadable ? A.isReadable(book) : true;
-    badge.textContent = book.playable ? (I.getLang() === 'ar' ? 'مسموع' : 'Audio') : (book.__suggested ? s('suggested') : (readable ? s('readBadge') : 'IA'));
+    badge.textContent = book.playable ? (I.getLang() === 'ar' ? 'مسموع' : 'Audio') : (book.__suggested ? s('suggested') : (readable ? s('readBadge') : s('metaOnly')));
     if (!readable) badge.style.color = 'var(--muted)';
     if (book.__suggested) { badge.style.color = 'var(--accent)'; badge.style.borderColor = 'rgba(242,178,63,.5)'; }
     artBox.appendChild(badge);
@@ -981,11 +981,17 @@
       if (!heroMount.isConnected) return;
       var options = books.filter(function (b) { return heroTitleOk(b) && b.cover; });
       if (options.length) { renderHero(manifest, heroMount, options, true); return; }
-      loadLegends().then(function (list) {
-        if (list.some(function (b) { return heroTitleOk(b) && (!A.isReadable || A.isReadable(b)); })) return list;
-        var pick = manifest.featured && manifest.featured.id;
-        return pick ? A.resolveBook(pick).then(function (b) { return b ? [b] : list; }) : list;
-      }).then(function (list) { if (heroMount.isConnected) renderHero(manifest, heroMount, list, false); });
+      return loadLegends().then(function (list) {
+      if (!heroMount.isConnected) return;
+      if (list.some(function (b) { return heroTitleOk(b) && A.isReadable(b); })) { renderHero(manifest, heroMount, list, false); return; }
+      var hero = el('section', 'nf-hero');
+      var inner = el('div', 'nf-hero-inner'), copy = el('div', 'nf-hero-copy');
+      copy.appendChild(el('span', 'nf-kicker', 'RSM4U'));
+      copy.appendChild(el('h1', null, isAr2() ? 'مكتبة RSM4U' : 'The RSM4U Library'));
+      copy.appendChild(el('p', 'nf-hero-tagline', isAr2() ? 'تصفّح المكتبة واقرأ الكتب المتاحة داخل الموقع.' : 'Browse the library and read available books here.'));
+      var browse = el('a', 'nf-btn is-primary', isAr2() ? 'تصفّح المكتبة' : 'Browse the library'); browse.href = '#/browse';
+      copy.appendChild(browse); inner.appendChild(copy); hero.appendChild(inner); heroMount.appendChild(hero);
+      });
     });
     /* Coming back from a book: put the reader back where they were. */
     if (homeScroll > 0) {
@@ -1138,7 +1144,7 @@
   function curatedBooks(items) {
     /* Only visible rows resolve their own titles; keep the feed's order. */
     return Promise.all(triples(items).map(function (thin) {
-      if (thin.blank || (thin.cover && thin._rd)) return Promise.resolve(thin);
+      if (thin._rightsVerified && thin.cover) return Promise.resolve(thin);
       return A.resolveBook(thin.id).catch(function () { return null; });
     })).then(function (books) { return books.filter(function (b) { return b && !b.hidden; }); });
   }
@@ -1148,9 +1154,8 @@
     if (legendsCache) return legendsCache;
     legendsCache = loadHome().then(function (feed) {
       var row = (feed.rows || []).find(function (r) { return r.id === 'curated-legends'; });
-      if (row && row.items && row.items.length) return curatedBooks(row.items);
-      return fetch('overrides.json', { cache: 'no-cache' }).then(function (r) { return r.json(); })
-        .then(function (o) { return curatedBooks((o.legends || []).slice(0, 24).map(function (id) { return ['', '', id]; })); });
+      if (row && row.items && row.items.length && row.rightsReviewed === true) return curatedBooks(row.items);
+      return [];
     }).catch(function () { return []; });
     return legendsCache;
   }
