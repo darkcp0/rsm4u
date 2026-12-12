@@ -664,18 +664,18 @@
       .sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); })
       .slice(0, 18)
       .map(function (r) { return { id: r.id, ident: r.id, src: 'ia', title: r.title || '', author: r.author || '', cover: r.cover || '' }; });
-    if (cont.length) plan.push({ key: 'continue', title: s('continueRow'), books: cont, eager: true });
+    if (cont.length) plan.push({ key: 'continue', title: s('continueRow'), books: cont, eager: true, strict: true });
 
     var p = U.profile();
     if (p.list && p.list.length) {
-      plan.push({ key: 'list', title: s('yourList'), books: p.list.map(function (x) { return { id: x.id, ident: x.id, src: 'ia', title: x.title, author: x.author, cover: x.cover }; }).slice(0, 18), eager: true });
+      plan.push({ key: 'list', title: s('yourList'), books: p.list.map(function (x) { return { id: x.id, ident: x.id, src: 'ia', title: x.title, author: x.author, cover: x.cover }; }).slice(0, 18), eager: true, strict: true });
     }
 
     var reads = (function () { try { return JSON.parse(localStorage.getItem('rsm4u.reads.v1') || '{}') || {}; } catch (e) { return {}; } })();
     var trendIds = Object.keys(reads).sort(function (a, b) { return reads[b] - reads[a]; }).slice(0, 18);
     if (trendIds.length >= 3) {
       plan.push({
-        key: 'trending', title: s('trending'), eager: true,
+        key: 'trending', title: s('trending'), eager: true, strict: true,
         books: trendIds.map(function (id) {
           var r = all[id] || {};
           return { id: id, ident: id, src: 'ia', title: r.title || '', author: r.author || '', cover: r.cover || '' };
@@ -685,12 +685,12 @@
 
     plan.push({ key: 'legends', title: s('legends'), lazy: loadLegends, strict: true });
     plan.push({ key: 'popular', title: s('popular'), books: triples(manifest.popular), eager: true, more: '#/search', strict: true });
-    plan.push({ key: 'newest', title: s('newest'), books: triples(manifest.newest), eager: true, more: '#/browse' });
-    plan.push({ key: 'picks', title: s('picks'), lazy: loadPicks });
+    plan.push({ key: 'newest', title: s('newest'), books: triples(manifest.newest), eager: true, more: '#/browse', strict: true });
+    plan.push({ key: 'picks', title: s('picks'), lazy: loadPicks, strict: true });
 
     ROWS.forEach(function (r) {
       if (A.shelfById && !A.shelfById(r.id)) return;
-      plan.push({ key: r.id, title: shelfLabel(r.id), lazy: function () { return shelfBooks(r.id, 18); }, more: '#/shelf/' + encodeURIComponent(r.id) });
+      plan.push({ key: r.id, title: shelfLabel(r.id), lazy: function () { return shelfBooks(r.id, 18); }, more: '#/shelf/' + encodeURIComponent(r.id), strict: true });
     });
 
     /* Infinite discovery: each time the reader nears the bottom, one more

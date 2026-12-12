@@ -131,3 +131,28 @@ button is cosmetic; the database refuses the write regardless.
 RSM4UBackend.status();
 // {configured, signedIn, user, unread, queued, online}
 ```
+
+## 11. AI (server-side only)
+
+The Gemini key lives in the Supabase edge function secret `GEMINI_API_KEY`.
+It is never in the site's files, never in the repo, never in a page.
+
+```js
+// spoiler-free summary for a book card / title page
+RSM4UBackend.ai.summary({ title: '...', author: '...', excerpt: '...', lang: 'ar' })
+  .then(function (r) { r.text /* or r.error: sign_in_required | rate_limited | quota_exceeded | key_rejected | timeout */ });
+
+// "previously on" recap from the passages the reader actually read
+RSM4UBackend.ai.recap({ title: '...', lang: 'ar' }, [{ excerpt: '...' }, { excerpt: '...' }])
+  .then(function (r) { r.text });
+
+// mood / vibe search over catalogue metadata
+RSM4UBackend.ai.moodSearch('something quiet and sad but hopeful', [{ id, title, category, age, lang, desc }], 'ar')
+  .then(function (r) { r.picks /* [{id, why}] */ });
+```
+
+Rules the UI must respect:
+- These require a signed-in session. Anonymous calls get `{error:'sign_in_required'}`: show "سجّل الدخول" instead of calling, or show the message.
+- 20 calls per hour per user, then `{error:'rate_limited'}`: show the message, do not retry in a loop.
+- Never hang: the helper times out after 30 seconds and the function after 25. Show a spinner while waiting and a plain message on error.
+- The function is `ai` on the project; call it only through `RSM4UBackend.ai.*`, never with a key in the browser.
