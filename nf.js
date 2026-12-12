@@ -1900,6 +1900,22 @@
         return;
       }
       count.textContent = s('searching');
+      /* A single letter matches tens of thousands of titles and the letter
+         file is a megabyte, so the full search takes seconds. Paint the most
+         read matches straight from the small top file first, then let the
+         complete search replace them. Nothing sits blank while it waits. */
+      if (needle.length === 1) {
+        fetch('data/q/top.json', { cache: 'force-cache' })
+          .then(function (r) { return r.ok ? r.json() : []; })
+          .then(function (top) {
+            if (seq !== st.seq) return;
+            var quick = C.search(st.q, [top]).filter(keep);
+            if (!quick.length) return;
+            count.textContent = isAr() ? 'أشهر النتائج أولاً، ثم يكمل البحث' : 'Most read first, then the full search';
+            paint(quick);
+          })
+          .catch(function () {});
+      }
       A.doSearch(st.q).then(function (hits) {
         if (seq !== st.seq) return;
         var kept = hits.filter(keep);
