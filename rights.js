@@ -195,7 +195,7 @@
        has no page scans on the archive, so the reader would show an empty
        panel. It keeps its cover, its description and its link out. */
     if (book.metaOnly === true) return false;
-    if (book.src && book.src !== 'ia' && book.src !== 'g' && (book.src !== 'aco' || book.iiifVerified !== true)) return false;
+    if (book.src && book.src !== 'ia' && book.src !== 'g' && (book.src !== 'aco' || !(book.iiif && book.iiif.n > 0) && book.iiifVerified !== true)) return false;
     var r = book.rights;
     if (!r || typeof r !== 'object') return false;
     if (['pd', 'cc'].indexOf(r.status) < 0 && (book.comic || r.status !== 'licensed')) return false;
