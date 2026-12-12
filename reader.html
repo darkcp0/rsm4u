@@ -336,7 +336,7 @@
     var out = [];
     for (var i = 0; i < files.length; i++) {
       var f = files[i];
-      if (!f || !f.name || !/\.txt$/i.test(f.name)) continue;
+      if (!f || !f.name || f.private === 'true' || f.private === true || !/\.txt$/i.test(f.name)) continue;
       if (/_meta\.txt$/i.test(f.name)) continue;
       out.push(f);
     }
@@ -357,13 +357,13 @@
     var urls = [];
     function attempt(k) {
       if (k >= urls.length) return Promise.reject(new Error('no-text'));
-      return fetch(urls[k])
+      return fetch(urls[k], { signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(15000) : undefined })
         .then(function (r) { if (!r.ok) throw new Error('http'); return r.text(); })
         .then(function (txt) { if (!txt || txt.length < 200) throw new Error('empty'); return txt; })
         .catch(function () { return attempt(k + 1); });
     }
-    return fetch(metaUrl())
-      .then(function (r) { return r.json(); })
+    return fetch(metaUrl(), { signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(12000) : undefined })
+      .then(function (r) { if (!r.ok) throw new Error('metadata'); return r.json(); })
       .then(function (m) {
         urls = textCandidates(m);
         if (!urls.length) throw new Error('no-text');
@@ -372,7 +372,8 @@
       .then(function (txt) {
         chunks = paginate(txt);
         total = chunks.length;
-        renderText(0);
+        var previous = savedPos();
+        renderText(previous && previous.mode === 'text' ? resumeIndex(previous) : 0);
       })
       .catch(function () { noReader(); });
   }
@@ -469,6 +470,8 @@
            every archive path below would fail and show an empty panel. */
         if (book.file && /\.pdf$/i.test(book.file)) { openPdfEmbed(book.file); return; }
         var want = wantedMode();
+        var fromGutenberg = book.rights && /^https:\/\/www\.gutenberg\.org\/ebooks\/\d+$/.test(book.rights.source || '');
+        if (want === 'text' || (!want && fromGutenberg)) { openText(); return; }
         var saved = savedPos();
         var start = resumeIndex(saved);
         remotePos().then(function (remote) {
