@@ -288,6 +288,37 @@
       "pages": 154,
       "titleLatin": "Dr. Jekyll and Mr. Hyde",
       "authorLatin": "Robert Louis Stevenson"
+    },
+    {
+      "id": "aco:uaena_aco000001",
+      "ident": "aco:uaena_aco000001",
+      "src": "aco",
+      "acoId": "uaena_aco000001",
+      "iiifVerified": true,
+      "iiifManifest": "https://sites.dlib.nyu.edu/viewer/api/presentation/books/uaena_aco000001/manifest.json",
+      "title": "محيط المحيط",
+      "titleLatin": "Muhit al-Muhit",
+      "author": "بطرس البستاني",
+      "year": 1867,
+      "ar": true,
+      "lang": "ar",
+      "isReference": true,
+      "genres": [
+        "language"
+      ],
+      "pages": 1236,
+      "blank": true,
+      "readable": true,
+      "desc": "معجم عربي مطوّل لبطرس البستاني. هذا المجلد من طبعة بيروت، 1867–1870.",
+      "rights": {
+        "status": "pd",
+        "evidence": "Arabic original Beirut 1867–1870, no translator or editor credited in NYU and HathiTrust catalogue records. Britannica and AUB agree B. al-Bustani died 1883. Morocco Law 34-05 Article 1, amending Article 25.",
+        "sources": [
+          "https://aco.dlib.nyu.edu/about",
+          "https://catalog.hathitrust.org/Record/102741624",
+          "https://aub.edu.lb.libguides.com/BoutrosalBoustani/BooksSpeechesByALBoustani"
+        ]
+      }
     }
   ]
 }
