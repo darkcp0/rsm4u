@@ -62,7 +62,8 @@
           "https://www.wipo.int/wipolex/en/text/191413"
         ]
       },
-      "manualFirst": true
+      "manualFirst": true,
+      "pages": 158
     },
     {
       "id": "spiritsrebelliou00gibr_0",
@@ -86,7 +87,8 @@
           "https://archive.org/details/spiritsrebelliou00gibr_0",
           "https://www.wipo.int/wipolex/en/text/191413"
         ]
-      }
+      },
+      "pages": 198
     },
     {
       "id": "abookoftearsmirt00gibr",
@@ -108,6 +110,157 @@
         "evidence": "UNC original Arabic edition, New York 1914, confirmed on the scanned title page; Gibran died 1931. Morocco: Law 34-05 Art. 1 amending Art. 25(1).",
         "sources": [
           "https://archive.org/details/abookoftearsmirt00gibr",
+          "https://www.wipo.int/wipolex/en/text/191413"
+        ]
+      },
+      "pages": 262
+    },
+    {
+      "id": "mobydickorwhale01melv",
+      "ident": "mobydickorwhale01melv",
+      "src": "ia",
+      "title": "موبي ديك",
+      "author": "هيرمان ملفيل",
+      "year": 1851,
+      "ar": false,
+      "lang": "en",
+      "genres": [
+        "novels",
+        "literature"
+      ],
+      "readable": true,
+      "cover": "assets/4-rsm-mobydickorwhale01melv.jpg",
+      "desc": "يتتبع بحّار رحلة القبطان أهاب في مطاردة الحوت الأبيض، حتى يصبح الثأر أهم عند القبطان من سلامة طاقمه.",
+      "rights": {
+        "status": "pd",
+        "evidence": "Duke University Libraries copy of the 1851 original English edition; Herman Melville died 1891. Morocco: Law 34-05 Art. 1 amending Art. 25(1).",
+        "sources": [
+          "https://archive.org/details/mobydickorwhale01melv",
+          "https://www.wipo.int/wipolex/en/text/191413"
+        ]
+      }
+    },
+    {
+      "id": "treasureisland02stev",
+      "ident": "treasureisland02stev",
+      "src": "ia",
+      "title": "جزيرة الكنز",
+      "author": "روبرت لويس ستيفنسون",
+      "year": 1883,
+      "ar": false,
+      "lang": "en",
+      "genres": [
+        "novels",
+        "literature"
+      ],
+      "readable": true,
+      "cover": "assets/5-rsm-treasureisland02stev.jpg",
+      "desc": "تقود خريطة قديمة جيم هوكنز إلى رحلة بحرية بحثًا عن كنز، وسط تمرد ومؤامرات القراصنة.",
+      "rights": {
+        "status": "pd",
+        "evidence": "Harold B. Lee Library copy of the 1883 original English edition; Robert Louis Stevenson died 1894. Morocco: Law 34-05 Art. 1 amending Art. 25(1).",
+        "sources": [
+          "https://archive.org/details/treasureisland02stev",
+          "https://www.wipo.int/wipolex/en/text/191413"
+        ]
+      }
+    },
+    {
+      "id": "personalhistoryo001850dick",
+      "ident": "personalhistoryo001850dick",
+      "src": "ia",
+      "title": "ديفيد كوبرفيلد",
+      "author": "تشارلز ديكنز",
+      "year": 1850,
+      "ar": false,
+      "lang": "en",
+      "genres": [
+        "novels",
+        "literature"
+      ],
+      "readable": true,
+      "cover": "assets/6-rsm-personalhistoryo001850dick.jpg",
+      "desc": "يروي ديفيد طفولته الصعبة والطريق الذي شقّه من العمل المبكر إلى الكتابة، عبر صداقات وخسارات غيّرت حياته.",
+      "rights": {
+        "status": "pd",
+        "evidence": "Harold B. Lee Library copy of the 1850 original English edition; Charles Dickens died 1870. The original illustrator H. K. Browne died 1882. Morocco: Law 34-05 Art. 1 amending Art. 25(1).",
+        "sources": [
+          "https://archive.org/details/personalhistoryo001850dick",
+          "https://www.wipo.int/wipolex/en/text/191413"
+        ]
+      }
+    },
+    {
+      "id": "taleoftwocities03dick",
+      "ident": "taleoftwocities03dick",
+      "src": "ia",
+      "title": "قصة مدينتين",
+      "author": "تشارلز ديكنز",
+      "year": 1859,
+      "ar": false,
+      "lang": "en",
+      "genres": [
+        "novels",
+        "literature"
+      ],
+      "readable": true,
+      "cover": "assets/7-rsm-taleoftwocities03dick.jpg",
+      "desc": "تتقاطع حياة عائلتين بين لندن وباريس في زمن الثورة الفرنسية، ويختبر أبطالهما ثمن الانتقام والتضحية.",
+      "rights": {
+        "status": "pd",
+        "evidence": "Duke University Libraries copy of the 1859 original English edition; Charles Dickens died 1870. The original illustrator H. K. Browne died 1882. Morocco: Law 34-05 Art. 1 amending Art. 25(1).",
+        "sources": [
+          "https://archive.org/details/taleoftwocities03dick",
+          "https://www.wipo.int/wipolex/en/text/191413"
+        ]
+      }
+    },
+    {
+      "id": "timemachineinven00well",
+      "ident": "timemachineinven00well",
+      "src": "ia",
+      "title": "آلة الزمن",
+      "author": "هربرت جورج ويلز",
+      "year": 1895,
+      "ar": false,
+      "lang": "en",
+      "genres": [
+        "novels",
+        "literature"
+      ],
+      "readable": true,
+      "cover": "assets/8-rsm-timemachineinven00well.jpg",
+      "desc": "يسافر مخترع إلى مستقبل بعيد ليجد مجتمعًا منقسمًا بين عالم يعيش فوق الأرض وآخر يتحرك تحتها.",
+      "rights": {
+        "status": "pd",
+        "evidence": "Duke University Libraries copy of the 1895 original English edition; H. G. Wells died 1946. Morocco: Law 34-05 Art. 1 amending Art. 25(1).",
+        "sources": [
+          "https://archive.org/details/timemachineinven00well",
+          "https://www.wipo.int/wipolex/en/text/191413"
+        ]
+      }
+    },
+    {
+      "id": "bub_gb_xZHv4CWgWaEC",
+      "ident": "bub_gb_xZHv4CWgWaEC",
+      "src": "ia",
+      "title": "الدكتور جيكل والسيد هايد",
+      "author": "روبرت لويس ستيفنسون",
+      "year": 1886,
+      "ar": false,
+      "lang": "en",
+      "genres": [
+        "novels",
+        "literature"
+      ],
+      "readable": true,
+      "cover": "assets/9-rsm-bub_gb_xZHv4CWgWaEC.jpg",
+      "desc": "يحقق محامٍ في صلة طبيب محترم برجل يرتكب أعمالًا عنيفة، حتى يصل إلى سر التجربة التي تربطهما.",
+      "rights": {
+        "status": "pd",
+        "evidence": "Harvard University copy of the 1886 original English edition; Robert Louis Stevenson died 1894. Morocco: Law 34-05 Art. 1 amending Art. 25(1).",
+        "sources": [
+          "https://archive.org/details/bub_gb_xZHv4CWgWaEC",
           "https://www.wipo.int/wipolex/en/text/191413"
         ]
       }
