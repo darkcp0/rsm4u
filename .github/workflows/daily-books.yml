@@ -58,13 +58,27 @@ jobs:
           echo "data/covers: $(ls data/covers | wc -l) files, data/books: $(ls data/books | wc -l) files"
           du -sh data/covers data/books
 
-      - name: Import the Telegram export
-        # The extractor uploads incoming/telegram-export.json and dispatches this
-        # workflow. The importer merges into data/telegram.json by post id, so a
-        # later export holding only the 100 hosted picks upgrades those records
-        # instead of replacing the 2,500 link-outs already there.
-        if: ${{ hashFiles('incoming/telegram-export.json') != '' }}
-        run: node scripts/telegram.mjs --root . --input incoming/telegram-export.json
+      - name: Import the Telegram exports
+        # The extractor uploads incoming/<something>-telegram-export.json and
+        # dispatches this workflow; the uploader has prefixed the name before
+        # (4-telegram-export.json), so the step matches any JSON in incoming/
+        # whose name contains telegram-export rather than one exact filename.
+        # Every match is imported, then moved to incoming/done/ so the next run
+        # does not import it again. The importer merges into data/telegram.json
+        # by post id, so a later export holding only the 100 hosted picks
+        # upgrades those records instead of replacing the link-outs.
+        run: |
+          shopt -s nullglob nocaseglob
+          mkdir -p incoming/done
+          n=0
+          for f in incoming/*telegram-export*.json; do
+            echo "importing $f"
+            node scripts/telegram.mjs --root . --input "$f"
+            mv "$f" incoming/done/
+            n=$((n+1))
+          done
+          echo "imported $n export(s)"
+          wc -c data/telegram.json || true
 
       - name: Build the sharded catalogue
         # auto = full when data/manifest.json is missing, else incremental.
