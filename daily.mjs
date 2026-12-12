@@ -20,6 +20,7 @@ const ROOT = path.resolve(argOf('root', '.'));
 const TARGET = Number(argOf('target', '2000'));
 const NEW_PER_RUN = Number(argOf('new', '60'));
 const BOOKS_PATH = path.join(ROOT, 'books.json');
+const VIDEOS_PATH = path.join(ROOT, 'videos.json');
 const META_PATH = path.join(ROOT, 'meta.json');
 
 const UA = 'RSM4U-catalogue-builder/1.0 (+https://darkcp0.github.io/rsm4u/)';
@@ -122,6 +123,72 @@ async function verifyReadable(b) {
     b.verified = true;
     return true;
   } catch (e) { return false; }
+}
+
+/* ---------- animation (openly licensed only) ---------- */
+async function buildVideos(today) {
+  let store = { version: 1, generatedAt: '', videos: {} };
+  if (existsSync(VIDEOS_PATH)) {
+    try {
+      const prev = JSON.parse(await readFile(VIDEOS_PATH, 'utf8'));
+      if (prev && prev.videos) store = prev;
+    } catch (e) {}
+  }
+  let docs = [];
+  try {
+    const params = new URLSearchParams();
+    params.set('q', 'mediatype:movies AND collection:(animationandcartoons OR classic_cartoons OR animation)');
+    params.set('rows', '400');
+    params.set('page', '1');
+    params.set('output', 'json');
+    params.set('sort[]', 'downloads desc');
+    ['identifier', 'title', 'creator', 'year', 'licenseurl', 'collection', 'downloads'].forEach((f) => params.append('fl[]', f));
+    const d = await getJson(`${IA}/advancedsearch.php?${params.toString()}`);
+    docs = (d && d.response && d.response.docs) || [];
+  } catch (e) { log('animation search failed', e.message); }
+
+  const openLicence = (item) => {
+    const meta = item.metadata || {};
+    const lic = String(meta.licenseurl || meta.rights || '').toLowerCase();
+    const coll = Array.isArray(meta.collection) ? meta.collection : [meta.collection].filter(Boolean);
+    if (/creativecommons\.org|publicdomain|public domain/.test(lic)) return true;
+    return coll.some((c) => /publicdomain|public_domain|classic_cartoons/.test(String(c)));
+  };
+
+  let added = 0;
+  await pool(docs, async (doc) => {
+    if (!doc.identifier || !doc.title || store.videos[doc.identifier]) return;
+    try {
+      const m = await getJson(`${IA}/metadata/${doc.identifier}`);
+      if (!openLicence(m)) return;
+      const files = (m.files || []).map((f) => f.name);
+      const mp4 = files.find((n) => /\.mp4$/i.test(n) && !/_512kb\.mp4$/i.test(n)) || files.find((n) => /\.mp4$/i.test(n)) || files.find((n) => /\.(ogv|webm)$/i.test(n));
+      if (!mp4) return;
+      store.videos[doc.identifier] = {
+        id: doc.identifier,
+        title: clean(doc.title, 200),
+        author: clean(Array.isArray(doc.creator) ? doc.creator[0] : (doc.creator || m.metadata.creator || ''), 120),
+        year: doc.year || null,
+        cover: `${IA}/services/img/${doc.identifier}`,
+        video: `${IA}/download/${doc.identifier}/${encodeURIComponent(mp4)}`,
+        details: `${IA}/details/${doc.identifier}`,
+        licence: (m.metadata.licenseurl || m.metadata.rights || 'public domain').slice(0, 120),
+        downloads: doc.downloads || 0,
+        added: today,
+      };
+      added++;
+    } catch (e) { /* skip */ }
+  }, 20);
+
+  /* keep the 500 most-watched */
+  const list = Object.values(store.videos).sort((a, b) => (b.downloads || 0) - (a.downloads || 0)).slice(0, 500);
+  store.videos = Object.fromEntries(list.map((v) => [v.id, v]));
+  store.version = 1;
+  store.generatedAt = new Date().toISOString();
+  store.counts = { videos: list.length };
+  await writeFile(VIDEOS_PATH, JSON.stringify(store));
+  log('videos', list.length, 'added', added);
+  return list.length;
 }
 
 async function main() {
@@ -291,6 +358,8 @@ async function main() {
     shelves: shelves.length,
   };
 
+  const videoCount = await buildVideos(today).catch((e) => { log('videos failed', e.message); return 0; });
+
   const json = JSON.stringify(store);
   await writeFile(BOOKS_PATH, json);
   await writeFile(META_PATH, JSON.stringify({
@@ -299,6 +368,7 @@ async function main() {
     kids: store.counts.kids,
     shelves: shelves.length,
     addedThisRun: added,
+    videos: videoCount,
     sources: ['Internet Archive — Arabic texts'],
   }, null, 1));
   log('wrote', BOOKS_PATH, 'books', store.counts.books, 'bytes', json.length);

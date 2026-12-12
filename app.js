@@ -404,6 +404,50 @@
     main.appendChild(wrap);
   }
 
+  /* ---------- animation ---------- */
+  function renderAnimation(main) {
+    main.innerHTML = '';
+    var wrap = el('section', 'page');
+    var head = el('div', 'results-head');
+    head.appendChild(el('h1', 'results-title', t('anim.title')));
+    var count = el('p', 'results-count');
+    head.appendChild(count);
+    wrap.appendChild(head);
+    wrap.appendChild(el('p', 'section-note', t('anim.note')));
+    var grid = el('div', 'grid');
+    wrap.appendChild(grid);
+    main.appendChild(wrap);
+    grid.appendChild(el('p', 'state', t('common.loading')));
+
+    fetch('videos.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (data) {
+      var list = Object.keys(data.videos || {}).map(function (k) { return data.videos[k]; });
+      count.textContent = t('search.count', { n: list.length });
+      grid.innerHTML = '';
+      list.forEach(function (v) {
+        var a = el('a', 'card');
+        a.href = 'video.html?id=' + encodeURIComponent(v.id);
+        var art = el('div', 'card-art');
+        var badge = el('span', 'card-badge');
+        badge.textContent = '▶';
+        art.appendChild(badge);
+        var img = document.createElement('img');
+        img.loading = 'lazy';
+        img.alt = '';
+        img.src = v.cover;
+        img.addEventListener('error', function () { img.remove(); art.appendChild(fallbackArt(v)); });
+        art.appendChild(img);
+        a.appendChild(art);
+        a.appendChild(el('div', 'card-title', v.title));
+        a.appendChild(el('div', 'card-sub', v.author || ''));
+        grid.appendChild(a);
+      });
+      if (!list.length) grid.appendChild(el('p', 'state', t('search.none')));
+    }).catch(function () {
+      grid.innerHTML = '';
+      grid.appendChild(el('p', 'state is-error', t('common.error')));
+    });
+  }
+
   /* ---------- search ---------- */
   function localSearch(q) {
     var needle = q.toLowerCase().trim();
@@ -673,6 +717,7 @@
     if (h.indexOf('/browse') === 0) return { view: 'browse' };
     if (h.indexOf('/english') === 0) return { view: 'browse', lang: 'en' };
     if (h.indexOf('/comics') === 0) return { view: 'browse', comics: true };
+    if (h.indexOf('/animation') === 0) return { view: 'animation' };
     return { view: 'home' };
   }
 
@@ -690,6 +735,7 @@
     if (route.view === 'book') renderDetail(main, route.id);
     else if (route.view === 'search') renderSearch(main, route.q);
     else if (route.view === 'browse') renderBrowse(main, route);
+    else if (route.view === 'animation') renderAnimation(main);
     else renderHome(main);
     I.apply(main);
   }

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RSM4U — أنيميشن</title>
+<meta name="theme-color" content="#0b0c10">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2308090c'/%3E%3Cpath d='M16 18h13a5 5 0 0 1 5 5v25a5 5 0 0 0-5-5H16z' fill='%23f2b23f'/%3E%3Cpath d='M48 18H35a5 5 0 0 0-5 5v25a5 5 0 0 1 5-5h13z' fill='%23f2b23f' opacity='.55'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+<style>
+  .player-wrap { max-width: 1100px; margin: 0 auto; padding: clamp(14px, 3vw, 30px) var(--gutter) 60px; }
+  .player { width: 100%; border-radius: 14px; background: #000; box-shadow: var(--shadow); }
+  .player-meta { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; }
+  .player-meta h1 { font-size: clamp(18px, 2.4vw, 26px); font-weight: 800; }
+  .player-note { color: var(--muted); font-size: 12.5px; margin-top: 8px; }
+  .player-actions { margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap; }
+</style>
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('rsm4u.theme');
+      if (t === 'light') document.documentElement.setAttribute('data-theme', 'light');
+      var l = localStorage.getItem('rsm4u.lang');
+      if (l === 'ar' || l === 'en') { document.documentElement.lang = l; document.documentElement.dir = l === 'ar' ? 'rtl' : 'ltr'; }
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body>
+<header class="site-header">
+  <div class="header-bar">
+    <a class="wordmark" href="index.html">RSM<span>4U</span></a>
+    <nav class="nav"><a href="index.html">RSM4U</a><a href="index.html#/animation" class="is-active">أنيميشن</a></nav>
+    <div class="lang-switch" role="group" aria-label="Language">
+      <button class="lang-btn" id="theme-toggle" type="button">☀</button>
+      <button class="lang-btn" type="button" data-lang="en">EN</button>
+      <button class="lang-btn" type="button" data-lang="ar">عربي</button>
+    </div>
+  </div>
+</header>
+
+<main class="player-wrap" id="main">
+  <div class="state" id="state">كنحمل…</div>
+</main>
+
+<script src="i18n.js"></script>
+<script>
+(function () {
+  'use strict';
+  var I = window.RSMi18n;
+  var id = new URLSearchParams(location.search).get('id') || '';
+  var main = document.getElementById('main');
+  var state = document.getElementById('state');
+
+  I.setLang(I.getLang());
+  document.querySelectorAll('.lang-btn[data-lang]').forEach(function (b) {
+    b.addEventListener('click', function () { I.setLang(b.getAttribute('data-lang')); });
+  });
+  var tb = document.getElementById('theme-toggle');
+  if (tb) tb.addEventListener('click', function () {
+    var light = document.documentElement.getAttribute('data-theme') === 'light';
+    if (light) document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme', 'light');
+    try { localStorage.setItem('rsm4u.theme', light ? 'dark' : 'light'); } catch (e) {}
+  });
+
+  fetch('videos.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (data) {
+    var v = data.videos && data.videos[id];
+    if (!v) throw new Error('missing');
+    document.title = v.title + ' — RSM4U';
+    main.innerHTML = '';
+    var video = document.createElement('video');
+    video.className = 'player';
+    video.controls = true;
+    video.playsInline = true;
+    video.preload = 'metadata';
+    video.poster = v.cover || '';
+    video.src = v.video;
+    main.appendChild(video);
+
+    var meta = document.createElement('div');
+    meta.className = 'player-meta';
+    var h1 = document.createElement('h1');
+    h1.textContent = v.title;
+    meta.appendChild(h1);
+    main.appendChild(meta);
+
+    var note = document.createElement('p');
+    note.className = 'player-note';
+    note.textContent = [v.author, v.year, v.licence ? '· ' + v.licence : ''].filter(Boolean).join(' · ');
+    main.appendChild(note);
+
+    var actions = document.createElement('div');
+    actions.className = 'player-actions';
+    var back = document.createElement('a');
+    back.className = 'btn btn-ghost btn-small';
+    back.href = 'index.html#/animation';
+    back.textContent = '← ' + (I.getLang() === 'ar' ? 'رجوع للأنيميشن' : 'Back to animation');
+    actions.appendChild(back);
+    var src = document.createElement('a');
+    src.className = 'btn btn-quiet btn-small';
+    src.href = v.details;
+    src.target = '_blank';
+    src.rel = 'noopener';
+    src.textContent = 'Internet Archive';
+    actions.appendChild(src);
+    main.appendChild(actions);
+  }).catch(function () {
+    main.innerHTML = '<div class="state is-error">' + (I.getLang() === 'ar' ? 'ما لقيناش هاد الفيديو.' : 'This video was not found.') +
+      ' <a href="index.html#/animation">RSM4U</a></div>';
+  });
+})();
+</script>
+</body>
+</html>
