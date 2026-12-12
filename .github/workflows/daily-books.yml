@@ -91,6 +91,11 @@ jobs:
           python3 scripts/olcovers.py --root .
           python3 scripts/covers.py --root . --limit 15000
 
+      - name: Harvest audiobooks
+        # LibriVox on the archive: public domain, direct node URLs, CORS open.
+        # Resumable, so a short run each night still gets through the collection.
+        run: python3 scripts/audio.py --root . --limit 1200 --workers 3
+
       - name: Build the sharded catalogue
         # auto = full when data/manifest.json is missing, else incremental.
         run: node daily.mjs --root . --mode "${{ github.event.inputs.mode || 'auto' }}" --target 205000 --new 12000
