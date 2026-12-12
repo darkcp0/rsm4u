@@ -329,12 +329,16 @@
   }
 
   /* ---------- browse ---------- */
-  function renderBrowse(main) {
+  function renderBrowse(main, opts) {
+    opts = opts || {};
     main.innerHTML = '';
     var wrap = el('section', 'page');
     var head = el('div', 'results-head');
-    head.appendChild(el('h1', 'results-title', t('nav.browse')));
+    head.appendChild(el('h1', 'results-title', opts.lang === 'en' ? t('nav.english') : opts.comics ? t('nav.comics') : t('nav.browse')));
     var all = Object.keys(state.books).map(function (id) { return state.books[id]; }).filter(function (b) { return !b.hidden; });
+    if (opts.lang === 'en') all = all.filter(function (b) { return b.lang === 'en'; });
+    else if (opts.comics) all = all.filter(function (b) { return b.comic; });
+    else all = all.filter(function (b) { return b.lang !== 'en' && !b.comic; });
     head.appendChild(el('p', 'results-count', t('search.count', { n: all.length })));
     wrap.appendChild(head);
 
@@ -667,6 +671,8 @@
       return { view: 'search', q: q };
     }
     if (h.indexOf('/browse') === 0) return { view: 'browse' };
+    if (h.indexOf('/english') === 0) return { view: 'browse', lang: 'en' };
+    if (h.indexOf('/comics') === 0) return { view: 'browse', comics: true };
     return { view: 'home' };
   }
 
@@ -683,7 +689,7 @@
     window.scrollTo({ top: 0 });
     if (route.view === 'book') renderDetail(main, route.id);
     else if (route.view === 'search') renderSearch(main, route.q);
-    else if (route.view === 'browse') renderBrowse(main);
+    else if (route.view === 'browse') renderBrowse(main, route);
     else renderHome(main);
     I.apply(main);
   }
@@ -720,6 +726,15 @@
         render();
       });
     });
+    var themeBtn = $('#theme-toggle');
+    if (themeBtn) {
+      themeBtn.addEventListener('click', function () {
+        var light = document.documentElement.getAttribute('data-theme') === 'light';
+        if (light) document.documentElement.removeAttribute('data-theme');
+        else document.documentElement.setAttribute('data-theme', 'light');
+        try { localStorage.setItem('rsm4u.theme', light ? 'dark' : 'light'); } catch (e) {}
+      });
+    }
     window.addEventListener('hashchange', render);
     document.addEventListener('rsm4u:lang', function () { /* render() handles it */ });
   }

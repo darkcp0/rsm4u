@@ -131,17 +131,54 @@
       setTitle(b.title, b.author || '');
       document.getElementById('back-link').href = 'index.html#/book/' + encodeURIComponent(id);
       /* The Internet Archive metadata call gives the page count. */
-      return fetch(b.meta, { cache: 'force-cache' }).then(function (r) { return r.json(); }).then(function (m) {
-        var n = parseInt(m && m.metadata && m.metadata.imagecount, 10);
-        if (!n || n < 2) n = parseInt(m && m.metadata && m.metadata.page_progression, 10) || 0;
-        if (!n || n < 2) throw new Error('no-pages');
-        total = n;
-      });
+      return discoverPages(b);
     }).then(function () { show(0); })
       .catch(function () {
         fail('<p>' + t('reader.failed') + '</p><p>' + t('reader.failedHint') + '</p>' +
           '<p><a href="https://archive.org/details/' + encodeURIComponent(id) + '" target="_blank" rel="noopener">' + t('reader.iaPage') + '</a></p>');
       });
+  }
+
+  /* Page count: item metadata, then the IIIF manifest, then a bounded probe. */
+  function discoverPages(b) {
+    return fetch(b.meta, { cache: 'force-cache' })
+      .then(function (r) { return r.json(); })
+      .then(function (m) {
+        var n = parseInt(m && m.metadata && m.metadata.imagecount, 10);
+        if (n >= 2) return n;
+        return 0;
+      })
+      .catch(function () { return 0; })
+      .then(function (n) {
+        if (n) return n;
+        return fetch('https://iiif.archive.org/iiif/3/' + encodeURIComponent(b.ident) + '/manifest.json', { cache: 'force-cache' })
+          .then(function (r) { return r.json(); })
+          .then(function (man) { return (man && man.items && man.items.length) || 0; })
+          .catch(function () { return 0; });
+      })
+      .then(function (n) {
+        if (n >= 2) { total = n; return; }
+        /* last resort: load pages until one fails */
+        return probePages(b).then(function (count) {
+          if (count < 1) throw new Error('no-pages');
+          total = count;
+        });
+      })
+      .then(function () { if (!total) throw new Error('no-pages'); });
+  }
+
+  function probePages(b) {
+    var i = 0;
+    function step() {
+      if (i >= 400) return Promise.resolve(i);
+      return new Promise(function (resolve) {
+        var probe = new Image();
+        probe.onload = function () { i++; resolve(step()); };
+        probe.onerror = function () { resolve(i); };
+        probe.src = pageUrl(i);
+      });
+    }
+    return step();
   }
 
   function openLocal() {

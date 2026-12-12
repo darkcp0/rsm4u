@@ -108,6 +108,22 @@ function bookFromDoc(doc, today) {
   };
 }
 
+/* A book only enters the catalogue if it can really be read in the browser:
+   no lending restriction, and real page images. */
+async function verifyReadable(b) {
+  try {
+    const m = await getJson(`${IA}/metadata/${b.ident}`);
+    const meta = (m && m.metadata) || {};
+    const n = parseInt(meta.imagecount, 10) || 0;
+    const coll = Array.isArray(meta.collection) ? meta.collection : [meta.collection].filter(Boolean);
+    const restricted = String(meta['access-restricted-item'] || '').toLowerCase() === 'true' || coll.includes('inlibrary') || coll.includes('printdisabled');
+    if (restricted || n < 2) return false;
+    b.pages = n;
+    b.verified = true;
+    return true;
+  } catch (e) { return false; }
+}
+
 async function main() {
   let store = { version: 2, generatedAt: '', books: {}, shelves: [] };
   if (existsSync(BOOKS_PATH)) {
@@ -145,6 +161,32 @@ async function main() {
     } catch (e) { log('focus failed', e.message); }
   }
 
+  /* English section: same rules, its own shelves */
+  let enDocs = [];
+  try {
+    const params = new URLSearchParams();
+    params.set('q', 'language:eng AND mediatype:texts AND collection:gutenberg');
+    params.set('rows', '600'); params.set('page', '1'); params.set('output', 'json');
+    params.set('sort[]', 'downloads desc');
+    ['identifier', 'title', 'creator', 'year', 'subject', 'downloads', 'publicdate'].forEach((f) => params.append('fl[]', f));
+    const d = await getJson(`${IA}/advancedsearch.php?${params.toString()}`);
+    enDocs = (d && d.response && d.response.docs) || [];
+    log('english', enDocs.length);
+  } catch (e) { log('english failed', e.message); }
+
+  /* Comics & illustrated stories */
+  let comicDocs = [];
+  try {
+    const params = new URLSearchParams();
+    params.set('q', 'mediatype:texts AND collection:(comics OR comics_in_manga) AND -collection:inlibrary');
+    params.set('rows', '200'); params.set('page', '1'); params.set('output', 'json');
+    params.set('sort[]', 'downloads desc');
+    ['identifier', 'title', 'creator', 'year', 'subject', 'downloads', 'publicdate'].forEach((f) => params.append('fl[]', f));
+    const d = await getJson(`${IA}/advancedsearch.php?${params.toString()}`);
+    comicDocs = (d && d.response && d.response.docs) || [];
+    log('comics', comicDocs.length);
+  } catch (e) { log('comics failed', e.message); }
+
   /* fresh Arabic items, for the daily additions */
   let fresh = [];
   try {
@@ -166,13 +208,41 @@ async function main() {
   fresh.forEach((d) => {
     if (!store.books[d.identifier] && added < TARGET + NEW_PER_RUN) addDoc(d);
   });
-  log('books in catalogue', Object.keys(store.books).length, 'added this run', added);
+  let addedEn = 0;
+  enDocs.forEach((doc) => {
+    if (!doc || !doc.identifier || !doc.title || store.books[doc.identifier]) return;
+    const b = bookFromDoc(doc, today);
+    b.lang = 'en'; b.ar = false;
+    b.kids = /child|juvenile|fairy|nursery/i.test(`${doc.title} ${Array.isArray(doc.subject) ? doc.subject.join(' ') : doc.subject || ''}`);
+    store.books[b.id] = b;
+    addedEn++;
+  });
+  let addedComics = 0;
+  comicDocs.forEach((doc) => {
+    if (!doc || !doc.identifier || !doc.title || store.books[doc.identifier]) return;
+    const b = bookFromDoc(doc, today);
+    b.lang = 'en'; b.ar = false; b.comic = true;
+    store.books[b.id] = b;
+    addedComics++;
+  });
+  log('books in catalogue', Object.keys(store.books).length, 'added this run', added, 'en', addedEn, 'comics', addedComics);
+
+  /* Verify readability, so nothing in the catalogue can dead-end. */
+  const unverified = Object.values(store.books).filter((b) => !b.verified);
+  log('verifying', unverified.length);
+  await pool(unverified, async (b) => {
+    const ok = await verifyReadable(b);
+    if (!ok) delete store.books[b.id];
+  }, 25);
+  log('after verification', Object.keys(store.books).length);
   try { await writeFile(BOOKS_PATH, JSON.stringify({ ...store, shelves: [] })); } catch (e) {}
 
   /* shelves */
   const all = Object.values(store.books);
   const ids = (list) => list.map((b) => b.id);
-  const byCat = (c) => ids(all.filter((b) => (b.genres || []).includes(c)));
+  const arBooks = all.filter((b) => b.lang !== 'en');
+  const enBooks = all.filter((b) => b.lang === 'en');
+  const byCat = (c) => ids(arBooks.filter((b) => (b.genres || []).includes(c)));
   const byDownloads = [...all].sort((a, b) => (b.downloads || 0) - (a.downloads || 0));
 
   const shelves = [];
@@ -201,7 +271,11 @@ async function main() {
   push('cooking', 'طبخ', 'Cooking', byCat('cooking'));
   push('travel', 'رحلات وجغرافيا', 'Travel', byCat('travel'));
   push('popular', 'الأكثر قراءة', 'Most read', ids(byDownloads.slice(0, 80)));
-  push('adults', 'للناشئة والكبار', 'For teens & adults', ids(all.filter((b) => !b.kids)));
+  push('adults', 'للناشئة والكبار', 'For teens & adults', ids(arBooks.filter((b) => !b.kids)));
+  push('comics', 'قصص مصورة وكوميكس', 'Comics & manga', ids(all.filter((b) => b.comic)));
+  push('en-all', 'English books', 'English books', ids(enBooks));
+  push('en-novels', 'English novels', 'English novels', ids(enBooks.filter((b) => (b.genres || []).includes('novels') || (b.genres || []).includes('stories'))));
+  push('en-kids', 'English for children', 'English for children', ids(enBooks.filter((b) => b.kids)));
 
   /* prune anything no shelf shows, keep the file lean */
   const used = new Set(shelves.flatMap((s) => s.ids));
@@ -213,6 +287,7 @@ async function main() {
   store.counts = {
     books: Object.keys(store.books).length,
     kids: all.filter((b) => b.kids).length,
+    english: enBooks.length,
     shelves: shelves.length,
   };
 

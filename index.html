@@ -47,6 +47,8 @@
       <a href="#/" data-view="home" data-i18n="nav.home">Home</a>
       <a href="#/browse" data-view="browse" data-i18n="nav.browse">Browse</a>
       <a href="#/search" data-view="search" data-i18n="nav.search">Search</a>
+      <a href="#/comics" data-view="comics" data-i18n="nav.comics">Comics</a>
+      <a href="#/english" data-view="english" data-i18n="nav.english">English</a>
     </nav>
 
     <form class="search-form" id="search-form" role="search" autocomplete="off">
@@ -62,6 +64,7 @@
       </button>
     </form>
 
+    <button class="lang-btn" id="theme-toggle" type="button" aria-label="Light mode" data-i18n-aria="theme.toggle" title="Light mode">☀</button>
     <div class="lang-switch" role="group" aria-label="Language" data-i18n-aria="common.lang">
       <button class="lang-btn" type="button" data-lang="en" lang="en">EN</button>
       <button class="lang-btn" type="button" data-lang="ar" lang="ar">عربي</button>
@@ -85,6 +88,14 @@
   </div>
 </footer>
 
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('rsm4u.theme');
+      if (t === 'light') document.documentElement.setAttribute('data-theme', 'light');
+    } catch (e) {}
+  })();
+</script>
 <script src="i18n.js"></script>
 <script src="library.js"></script>
 <script src="app.js"></script>
