@@ -48,7 +48,9 @@
   @keyframes spin { to { transform: rotate(360deg); } }
   iframe.reader-frame { width: 100%; height: calc(100vh - 50px); border: 0; background: #fff; }
   #epub-viewer { max-width: 820px; margin: 0 auto; height: calc(100vh - 50px); }
-  .zoomwrap { overflow: auto; width: 100%; display: flex; justify-content: center; }
+  .zoomwrap { overflow: auto; width: 100%; display: flex; justify-content: center; gap: 6px; }
+  .zoomwrap .page-img + .page-img { margin-inline-start: 6px; }
+  body.spread .page-img { max-width: min(50%, 640px); }
   .textpage { width: 100%; max-width: 780px; background: #fdfdfb; color: #14161a; border-radius: 6px; padding: 30px 26px;
     font-size: 17px; line-height: 1.95; white-space: pre-wrap; overflow-wrap: break-word; box-shadow: 0 10px 40px rgba(0,0,0,.5);
     font-family: "Noto Naskh Arabic", Georgia, serif; }
@@ -128,6 +130,7 @@
     <button class="btn" id="bm-list" type="button" title="علامات هذا الكتاب">☰ العلامات <span id="bm-count"></span></button>
     <button class="btn" id="a11y-hc" type="button" title="تباين عالٍ للواجهة" aria-pressed="false">◑ تباين</button>
     <button class="btn" id="a11y-big" type="button" title="نص أكبر" aria-pressed="false">A++ نص</button>
+    <button class="btn" id="spread" type="button" title="صفحتان متجاورتان في الشاشة العريضة" aria-pressed="false">▥ صفحتان</button>
     <button class="btn" id="mode" type="button" title="وضع القراءة">☰ عمودي</button>
     <button class="btn" id="theme" type="button" title="السمة">◐</button>
     <span class="fontctl" id="fontctl" hidden>
@@ -252,8 +255,20 @@
     pager.hidden = false;
   }
 
+  /* Facing pages: on a landscape screen a scan reads better as two pages side
+     by side, which is also how the printed book opens. */
+  var spread = false;
+  var img2 = null;
+  function spreadFits() { return spread && mode === 'image' && window.innerWidth > window.innerHeight + 80; }
   function show(i) {
     if (mode === 'text') return renderText(i);
+    if (spreadFits() && img && !img2) {
+      img2 = document.createElement('img');
+      img2.className = 'page-img';
+      img2.alt = '';
+      img.parentElement.appendChild(img2);
+    }
+    if (!spreadFits() && img2) { img2.remove(); img2 = null; }
     if (!img) {
       stage.innerHTML = '';
       var wrap = document.createElement('div');
@@ -281,9 +296,11 @@
       pl.innerHTML = '<div class="spinner"></div><small>' + t('reader.loading') + '</small>';
       stage.appendChild(pl);
     }
+    var secondUrl = spreadFits() && page + 1 < (total || 1e9) ? pageUrl(page + 1) : null;
     var reveal = function () {
       if (tok !== showTok) return;
       img.src = url;
+      if (img2) img2.src = secondUrl || '';
       img.classList.remove('fade-in');
       void img.offsetWidth;
       img.classList.add('fade-in');
@@ -301,7 +318,7 @@
     applyFilters();
     updatePager();
     var pre = new Image();
-    pre.src = pageUrl(page + 1);
+    pre.src = pageUrl(page + (spreadFits() ? 2 : 1));
     window.scrollTo({ top: 0 });
     if (mode === 'image' || mode === 'pdf') { addPages(1); savePos(); }
   }
@@ -1204,6 +1221,17 @@
   }
   document.getElementById('a11y-hc').addEventListener('click', function () { a11y.hc = !a11y.hc; applyA11y(); });
   document.getElementById('a11y-big').addEventListener('click', function () { a11y.big = !a11y.big; applyA11y(); });
+  document.getElementById('spread').addEventListener('click', function () {
+    spread = !spread;
+    document.body.classList.toggle('spread', spread);
+    this.classList.toggle('is-on', spread);
+    this.setAttribute('aria-pressed', spread ? 'true' : 'false');
+    try { localStorage.setItem('rsm4u.reader.spread', spread ? '1' : '0'); } catch (e) {}
+    if (spread && window.innerWidth <= window.innerHeight + 80) toastNote('الصفحتان تحتاجان شاشة أعرض');
+    if (img2) { img2.remove(); img2 = null; }
+    show(page);
+  });
+  try { if (localStorage.getItem('rsm4u.reader.spread') === '1') { spread = true; document.body.classList.add('spread'); document.getElementById('spread').classList.add('is-on'); document.getElementById('spread').setAttribute('aria-pressed','true'); } } catch (e) {}
   applyA11y();
 
   document.addEventListener('keydown', function (e) {
@@ -1226,8 +1254,9 @@
       return;
     }
     if (!total) return;
-    if (e.key === 'ArrowLeft' || e.key === 'PageDown') show(page + 1);
-    if (e.key === 'ArrowRight' || e.key === 'PageUp') show(page - 1);
+    var step = spreadFits() ? 2 : 1;
+    if (e.key === 'ArrowLeft' || e.key === 'PageDown') show(page + step);
+    if (e.key === 'ArrowRight' || e.key === 'PageUp') show(page - step);
     if (e.key === '+' || e.key === '=') { zoom = Math.min(200, zoom + 10); if (img) img.style.width = zoom + '%'; }
     if (e.key === '-') { zoom = Math.max(50, zoom - 10); if (img) img.style.width = zoom + '%'; }
   });
