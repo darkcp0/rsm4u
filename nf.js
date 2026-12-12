@@ -949,8 +949,8 @@
        own rows: it is the first thing anyone sees when the site loads. */
     if (A.shelfById('audio')) plan.push({ key: 'audio', title: s('audio'), more: '#/shelf/audio', lazy: function () { return audioFront; }, curated: true });
     plan.push({ key: 'legends', title: s('legends'), lazy: loadLegends, curated: true });
-    var acoEditions = (A.state.verifiedEditions || []).filter(function(b){return b.src==='aco' && A.isReadable(b);});
-    if (acoEditions.length) plan.push({key:'arabic-heritage',title:isAr2()?'من التراث العربي':'Arabic heritage',books:acoEditions,curated:true,personal:true});
+    var acoShelf = (manifest.stats && manifest.stats.verifiedShelves || {}).aco || 0;
+    if (acoShelf >= 5) plan.unshift({ key: 'aco', title: isAr2() ? 'من التراث العربي' : 'Arabic heritage', lazy: function () { return shelfBooks('aco', 60); }, more: '#/shelf/aco', strict: true, personal: true });
     var checkedClassics = (C.SHOW_ENGLISH_BOOKS ? A.state.verifiedEditions || [] : []).filter(function(b) { return !b.ar && !b.isReference && A.isReadable(b); });
     var classicsRow = checkedClassics.length ? {key:'checked-classics',title:isAr2() ? 'روايات عالمية كلاسيكية' : 'Classic world novels',books:checkedClassics,curated:true} : null;
     var prog = U.progressOf ? null : null;
