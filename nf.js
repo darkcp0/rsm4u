@@ -910,6 +910,29 @@
   /* ---------- the home page ---------- */
   var homeScroll = 0;
 
+  /* data/shelf-picks.json holds up to 60 verified records per shelf, written by
+     the build. The home rows read it instead of pulling a shard to hunt for
+     readable records, so every shelf with verified content gets its own row. */
+  var picksCache = null;
+  function loadPicks() {
+    if (picksCache) return picksCache;
+    picksCache = fetch('data/shelf-picks.json').then(function (r) { return r.ok ? r.json() : { shelves: {} }; })
+      .catch(function () { return { shelves: {} }; });
+    return picksCache;
+  }
+  function picksFor(id) {
+    return loadPicks().then(function (doc) {
+      var list = (doc.shelves || {})[id] || [];
+      return list.map(function (b) {
+        return {
+          id: b.id, ident: b.id, src: b.src, title: b.title, author: b.author,
+          cover: b.cover || '', ar: !!b.ar, pages: b.pages || 0, iiif: b.iiif || null,
+          _lite: true, _rd: true, _rightsVerified: true,
+        };
+      });
+    });
+  }
+
   function renderHome(main) {
     var manifest = A.state.manifest || {};
     main.innerHTML = '';
@@ -1009,14 +1032,7 @@
         /* The build already picks verified items per shelf into data/home.json;
            that list is what the row shows. Falling back to the shelf's first
            shard only happens when the build has no row for it yet. */
-        lazy: function () {
-          return shelfBooks(id, 60).then(function (books) {
-            if (books && books.length) return books;
-            return A.loadRange(shelf, 0, 60).then(function (rows) {
-              return (rows || []).filter(function (b) { return A.isReadable(b); });
-            });
-          });
-        },
+        lazy: function () { return picksFor(id); },
       });
     });
 
