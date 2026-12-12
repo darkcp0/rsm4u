@@ -646,8 +646,8 @@
       if (exhausted) return;
       while (shardPos < shardQueue.length) {
         var n = shardQueue[shardPos++];
-        A.loadShard(n).then(function (rows) {
-          var books = (rows || []).filter(function (b) { return b && b.id && !b.hidden && b.title; })
+        A.loadShard(n).then(function (shardRows) {
+          var books = (shardRows || []).filter(function (b) { return b && b.id && !b.hidden && b.title; })
             .sort(function (x, y) { return (y.downloads || 0) - (x.downloads || 0); })
             .slice(0, 18);
           if (books.length < 6) { appendMore(); return; }
