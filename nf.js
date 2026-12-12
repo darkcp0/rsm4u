@@ -552,7 +552,7 @@
 
   function triples(list) {
     return (list || []).map(function (r) {
-      if (Array.isArray(r)) return { id: r[2], ident: r[2], src: r[5] || 'ia', title: r[0], author: r[1] || '', cover: r[3] || '', blank: r[4] === 'b', _lite: true, _rd: r[6] === 1, _rightsVerified: r[6] === 1, playable: String(r[2]).indexOf('ia-audio:') === 0 };
+      if (Array.isArray(r)) return { id: r[2], ident: r[2], src: r[5] || 'ia', title: r[0], author: r[1] || '', cover: r[3] || '', blank: r[4] === 'b', _lite: true, lang:r[7] || (/[\u0600-\u06FF]/.test(r[0]) ? 'ar' : 'en'), _rd: r[6] === 1, _rightsVerified: r[6] === 1, playable: String(r[2]).indexOf('ia-audio:') === 0 };
       return r;
     }).filter(function (b) { return b && b.id; });
   }
@@ -948,7 +948,7 @@
        own rows: it is the first thing anyone sees when the site loads. */
     if (A.shelfById('audio')) plan.push({ key: 'audio', title: s('audio'), more: '#/shelf/audio', lazy: function () { return audioFront; }, curated: true });
     plan.push({ key: 'legends', title: s('legends'), lazy: loadLegends, curated: true });
-    var checkedClassics = (A.state.verifiedEditions || []).filter(function(b) { return !b.ar && A.isReadable(b); });
+    var checkedClassics = (C.SHOW_ENGLISH_BOOKS ? A.state.verifiedEditions || [] : []).filter(function(b) { return !b.ar && A.isReadable(b); });
     var classicsRow = checkedClassics.length ? {key:'checked-classics',title:isAr2() ? 'روايات عالمية كلاسيكية' : 'Classic world novels',books:checkedClassics,curated:true} : null;
     var prog = U.progressOf ? null : null;
     var progress = window.RSMnf._util.progressOf;
@@ -1051,7 +1051,7 @@
     loadHome().then(function (feed) {
       if (!rows.isConnected) return;
       var curated = (feed.rows || []).filter(function (r) {
-        return r && r.id !== 'curated-legends' && r.items && r.items.length && (r.curated || /^(curated-|novel-)/.test(String(r.id)));
+        return r && (C.SHOW_ENGLISH_BOOKS || !/^(novel-|curated-world|list-)/.test(r.id)) && r.id !== 'curated-legends' && r.items && r.items.length && (r.curated || /^(curated-|novel-)/.test(String(r.id)));
       }).map(function (r) {
         return { key: r.id, title: I.getLang() === 'ar' ? (r.ar || r.en) : (r.en || r.ar),
           blurb: I.getLang() === 'ar' ? SHELF_BLURB[r.id] || '' : '', curated: true,
@@ -1570,7 +1570,7 @@
     /* The card that was tapped already holds the record: paint from it now and
        let the archive fill in the rest, so the page never shows a blank. */
     var pending = window.__nfPending;
-    if (pending && pending.id === id && !pending._lite) {
+    if (pending && pending.id === id && !pending._lite && (!C.publicLanguage || C.publicLanguage(pending))) {
       window.__nfPending = null;
       paint(page, pending);
     } else {
@@ -1580,7 +1580,7 @@
     }
 
     A.resolveBook(id).then(function (book) {
-      if (!book) {
+      if (!book || (C.publicLanguage && !C.publicLanguage(book))) {
         page.innerHTML = '';
         var miss = el('div', 'nf-sec');
         miss.appendChild(el('p', 'nf-note', s('noResults')));
@@ -1940,7 +1940,7 @@
   function popOf(e) { return typeof e[7] === 'number' ? e[7] : 5; }
 
   function keep(e) {
-    if (e[10] !== 1 || (C.shelfFromCode && C.shelfFromCode(e[5]) === 'morocco-law')) return false;
+    if ((!C.SHOW_ENGLISH_BOOKS && langOf(e) === 'en') || e[10] !== 1 || (C.shelfFromCode && C.shelfFromCode(e[5]) === 'morocco-law')) return false;
     if (st.status === 'free' && e[3] === 0) return false;
     var audio = String(e[2]).indexOf('ia-audio:') === 0;
     if (audio && (langOf(e) !== 'ar' || e[11] !== 1)) return false;
