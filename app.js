@@ -487,7 +487,7 @@
     head.appendChild(el('h1', 'results-title', shelfLabel(s)));
     var line = shelfLine(id);
     if (line) head.appendChild(el('p', 'shelf-line', line));
-    head.appendChild(el('p', 'results-count', t('search.count', { n: (s.count || 0).toLocaleString(I.getLang() === 'ar' ? 'ar-MA' : 'en-US') })));
+    var visibleCount = el('p', 'results-count'); head.appendChild(visibleCount);
     wrap.appendChild(head);
     var grid = el('div', 'grid');
     wrap.appendChild(grid);
@@ -498,19 +498,21 @@
     wrap.appendChild(moreBtn);
     main.appendChild(wrap);
 
-    var shown = 0;
+    var shown = 0, visible = 0;
     var loading = false;
     function paint() {
       if (loading || shown >= (s.count || 0)) return;
       loading = true;
       moreBtn.disabled = true;
       loadRange(s, shown, PAGE).then(function (rows) {
-        rows.forEach(function (b) { grid.appendChild(card(b)); });
-        shown += rows.length;
+        rows.filter(isReadable).forEach(function (b) { grid.appendChild(card(b)); visible++; });
+        shown += PAGE;
+        visibleCount.textContent = visible ? t('search.count', {n:String(visible)}) : '';
+        if (!visible && shown >= s.count) grid.appendChild(el('p', 'state', t('search.none')));
         loading = false;
         moreBtn.disabled = false;
         moreBtn.hidden = shown >= (s.count || 0);
-        if (!rows.length) moreBtn.hidden = true;
+        if (shown >= s.count) moreBtn.hidden = true;
         if (!shown && !rows.length) grid.appendChild(el('p', 'state', t('search.none')));
       }).catch(function () {
         loading = false;
@@ -520,12 +522,7 @@
     }
     moreBtn.addEventListener('click', paint);
     paint();
-    if (typeof window.IntersectionObserver === 'function') {
-      var io = new window.IntersectionObserver(function (entries) {
-        if (entries[0].isIntersecting && !moreBtn.hidden) paint();
-      }, { rootMargin: '600px' });
-      io.observe(moreBtn);
-    }
+
   }
 
   /* A shelf is a list of ranges over the global shards. */
@@ -663,6 +660,7 @@
     var seq = ++state.searchSeq;
     doSearch(q).then(function (hits) {
       if (seq !== state.searchSeq) return;
+      hits = hits.filter(function (e) { return e[10] === 1 && e[3] === 1; });
       count.textContent = hits.length === 1 ? t('search.countOne') : t('search.count', { n: hits.length.toLocaleString(I.getLang() === 'ar' ? 'ar-MA' : 'en-US') });
       if (!hits.length) grid.appendChild(el('p', 'state', t('search.none')));
       hits.slice(0, 60).forEach(function (e) {
