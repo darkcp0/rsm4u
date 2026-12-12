@@ -38,7 +38,7 @@ jobs:
 
       - name: Build the sharded catalogue
         # auto = full when data/manifest.json is missing, else incremental.
-        run: node daily.mjs --root . --mode "${{ github.event.inputs.mode || 'auto' }}" --target 100000 --new 400
+        run: node daily.mjs --root . --mode "${{ github.event.inputs.mode || 'auto' }}" --target 205000 --new 600
 
       - name: Rights gate on comics
         # No licence evidence in the item metadata means no full reader. This
