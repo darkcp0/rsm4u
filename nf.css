@@ -10,7 +10,7 @@
   position: relative; isolation: isolate;
   min-height: clamp(220px, 32vh, 360px);
   display: flex; align-items: center;
-  padding: clamp(16px, 3vw, 36px) var(--gutter) clamp(22px, 3.4vw, 40px);
+  padding: clamp(12px, 2.2vw, 26px) var(--gutter) clamp(14px, 2.4vw, 26px);
   overflow: hidden;
 }
 .nf-hero-bg { position: absolute; inset: 0; z-index: -2; overflow: hidden; }
@@ -45,17 +45,18 @@ html[data-theme="light"][dir="ltr"] .nf-hero::before {
   background: rgba(8,9,12,.55); border: 1px solid rgba(242,178,63,.4); border-radius: 999px; padding: 4px 11px;
 }
 .nf-hero h1 {
-  font-size: clamp(22px, 3.5vw, 46px); line-height: 1.14; font-weight: 900;
-  margin: 14px 0 0; letter-spacing: -.01em; max-width: 24ch;
+  font-size: clamp(21px, 3.05vw, 40px); line-height: 1.12; font-weight: 900;
+  margin: 8px 0 0; letter-spacing: -.01em; max-width: 24ch;
   /* balance the lines so a long Arabic title never drops a lone "(10 أجزاء)" */
   text-wrap: balance; word-break: normal; overflow-wrap: break-word; hyphens: none;
   text-shadow: 0 3px 26px rgba(0,0,0,.6);
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
-.nf-hero-sub { margin-top: 12px; color: var(--muted); font-size: clamp(13px, 1.5vw, 16px); max-width: 62ch; line-height: 1.75; }
-.nf-hero-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; color: var(--muted); font-size: 13px; }
+.nf-hero-sub { margin-top: 8px; color: var(--muted); font-size: clamp(13px, 1.45vw, 15.5px); max-width: 62ch; line-height: 1.65;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.nf-hero-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; color: var(--muted); font-size: 13px; }
 .nf-hero-meta .dot { width: 4px; height: 4px; border-radius: 50%; background: var(--muted-dim); }
-.nf-hero-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 20px; }
+.nf-hero-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
 .nf-btn {
   display: inline-flex; align-items: center; gap: 8px; padding: 11px 20px; border-radius: 999px;
   font-size: 14.5px; font-weight: 800; border: 1px solid var(--line); background: rgba(255,255,255,.1);
@@ -82,9 +83,9 @@ html[data-theme="light"][dir="ltr"] .nf-hero::before {
 
 /* ---------- rows ---------- */
 .nf-rows { padding-bottom: 60px; }
-.nf-row { position: relative; margin-top: clamp(18px, 3vw, 34px); }
+.nf-row { position: relative; margin-top: clamp(10px, 1.8vw, 20px); }
 .nf-row-head {
-  display: flex; align-items: baseline; gap: 12px; padding: 0 var(--gutter); max-width: 1700px; margin: 0 auto 10px;
+  display: flex; align-items: baseline; gap: 12px; padding: 0 var(--gutter); max-width: 1700px; margin: 0 auto 6px;
 }
 .nf-row-head h2 { font-size: clamp(15px, 1.7vw, 20px); font-weight: 850; letter-spacing: -.01em; }
 .nf-row-head a { margin-inline-start: auto; font-size: 12.5px; color: var(--muted); font-weight: 700; }
