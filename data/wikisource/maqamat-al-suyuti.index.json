@@ -1,0 +1,17 @@
+{
+ "id": "ws:maqamat-al-suyuti",
+ "title": "مقامات السيوطي",
+ "author": "جلال الدين السيوطي",
+ "pages": 1,
+ "chars": 69390,
+ "chunkBytes": 184320,
+ "chunks": [
+  {
+   "file": "data/wikisource/maqamat-al-suyuti-001.txt",
+   "bytes": 124686,
+   "chars": 69390
+  }
+ ],
+ "licence": "GFDL",
+ "sourceUrl": "https://ar.wikisource.org/wiki/%D9%85%D9%82%D8%A7%D9%85%D8%A7%D8%AA_%D8%A7%D9%84%D8%B3%D9%8A%D9%88%D8%B7%D9%8A"
+}

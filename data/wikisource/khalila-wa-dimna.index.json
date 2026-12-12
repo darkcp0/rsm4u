@@ -1,0 +1,27 @@
+{
+ "id": "ws:khalila-wa-dimna",
+ "title": "كليلة ودمنة",
+ "author": "ابن المقفع",
+ "pages": 20,
+ "chars": 241404,
+ "chunkBytes": 184320,
+ "chunks": [
+  {
+   "file": "data/wikisource/khalila-wa-dimna-001.txt",
+   "bytes": 179998,
+   "chars": 100379
+  },
+  {
+   "file": "data/wikisource/khalila-wa-dimna-002.txt",
+   "bytes": 182053,
+   "chars": 101356
+  },
+  {
+   "file": "data/wikisource/khalila-wa-dimna-003.txt",
+   "bytes": 71339,
+   "chars": 39665
+  }
+ ],
+ "licence": "GFDL",
+ "sourceUrl": "https://ar.wikisource.org/wiki/%D9%83%D9%84%D9%8A%D9%84%D8%A9_%D9%88%D8%AF%D9%85%D9%86%D8%A9"
+}

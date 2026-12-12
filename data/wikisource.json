@@ -1,140 +1,11 @@
 {
- "generatedAt": "2026-12-12T21:04:09Z",
+ "generatedAt": "2026-12-12T21:28:06Z",
  "stats": {
   "works": 9,
-  "pages": 146,
-  "chars": 2675116
+  "pages": 145,
+  "chars": 2604657
  },
  "works": [
-  {
-   "id": "ws:khalila-wa-dimna",
-   "title": "كليلة ودمنة",
-   "author": "ابن المقفع",
-   "authorDeath": 756,
-   "pages": 20,
-   "chars": 241404,
-   "file": "data/wikisource/khalila-wa-dimna.txt",
-   "sourceUrl": "https://ar.wikisource.org/wiki/%D9%83%D9%84%D9%8A%D9%84%D8%A9_%D9%88%D8%AF%D9%85%D9%86%D8%A9",
-   "licence": "GFDL",
-   "attribution": "النص من ويكي مصدر العربي، صفحة «كليلة ودمنة»، مرخَّص بموجب رخصة الوثائق الحرة (GFDL)؛ المؤلف: ابن المقفع",
-   "index": "data/wikisource/khalila-wa-dimna.index.json",
-   "chunks": [
-    "data/wikisource/khalila-wa-dimna-001.txt",
-    "data/wikisource/khalila-wa-dimna-002.txt",
-    "data/wikisource/khalila-wa-dimna-003.txt"
-   ]
-  },
-  {
-   "id": "ws:alf-layla-wa-layla",
-   "title": "ألف ليلة وليلة",
-   "author": "",
-   "authorDeath": null,
-   "pages": 7,
-   "chars": 870118,
-   "file": "data/wikisource/alf-layla-wa-layla.txt",
-   "sourceUrl": "https://ar.wikisource.org/wiki/%D8%A3%D9%84%D9%81_%D9%84%D9%8A%D9%84%D8%A9_%D9%88%D9%84%D9%8A%D9%84%D8%A9",
-   "licence": "GFDL",
-   "attribution": "النص من ويكي مصدر العربي، صفحة «ألف ليلة وليلة»، مرخَّص بموجب رخصة الوثائق الحرة (GFDL)",
-   "index": "data/wikisource/alf-layla-wa-layla.index.json",
-   "chunks": [
-    "data/wikisource/alf-layla-wa-layla-001.txt",
-    "data/wikisource/alf-layla-wa-layla-002.txt",
-    "data/wikisource/alf-layla-wa-layla-003.txt",
-    "data/wikisource/alf-layla-wa-layla-004.txt",
-    "data/wikisource/alf-layla-wa-layla-005.txt",
-    "data/wikisource/alf-layla-wa-layla-006.txt",
-    "data/wikisource/alf-layla-wa-layla-007.txt",
-    "data/wikisource/alf-layla-wa-layla-008.txt",
-    "data/wikisource/alf-layla-wa-layla-009.txt"
-   ]
-  },
-  {
-   "id": "ws:maqamat-al-suyuti",
-   "title": "مقامات السيوطي",
-   "author": "جلال الدين السيوطي",
-   "authorDeath": 1505,
-   "pages": 2,
-   "chars": 138782,
-   "file": "data/wikisource/maqamat-al-suyuti.txt",
-   "sourceUrl": "https://ar.wikisource.org/wiki/%D9%85%D9%82%D8%A7%D9%85%D8%A7%D8%AA_%D8%A7%D9%84%D8%B3%D9%8A%D9%88%D8%B7%D9%8A",
-   "licence": "GFDL",
-   "attribution": "النص من ويكي مصدر العربي، صفحة «مقامات السيوطي»، مرخَّص بموجب رخصة الوثائق الحرة (GFDL)؛ المؤلف: جلال الدين السيوطي",
-   "index": "data/wikisource/maqamat-al-suyuti.index.json",
-   "chunks": [
-    "data/wikisource/maqamat-al-suyuti-001.txt",
-    "data/wikisource/maqamat-al-suyuti-002.txt"
-   ]
-  },
-  {
-   "id": "ws:maqamat-al-hamadhani",
-   "title": "مقامات بديع الزمان الهمذاني",
-   "author": "بديع الزمان الهمذاني",
-   "authorDeath": 1008,
-   "pages": 52,
-   "chars": 177835,
-   "file": "data/wikisource/maqamat-al-hamadhani.txt",
-   "sourceUrl": "https://ar.wikisource.org/wiki/%D9%85%D9%82%D8%A7%D9%85%D8%A7%D8%AA_%D8%A8%D8%AF%D9%8A%D8%B9_%D8%A7%D9%84%D8%B2%D9%85%D8%A7%D9%86_%D8%A7%D9%84%D9%87%D9%85%D8%B0%D8%A7%D9%86%D9%8A",
-   "licence": "GFDL",
-   "attribution": "النص من ويكي مصدر العربي، صفحة «مقامات بديع الزمان الهمذاني»، مرخَّص بموجب رخصة الوثائق الحرة (GFDL)؛ المؤلف: بديع الزمان الهمذاني",
-   "index": "data/wikisource/maqamat-al-hamadhani.index.json",
-   "chunks": [
-    "data/wikisource/maqamat-al-hamadhani-001.txt",
-    "data/wikisource/maqamat-al-hamadhani-002.txt"
-   ]
-  },
-  {
-   "id": "ws:shahnameh",
-   "title": "الشاهنامة",
-   "author": "الفردوسي",
-   "authorDeath": 1020,
-   "pages": 5,
-   "chars": 57863,
-   "file": "data/wikisource/shahnameh.txt",
-   "sourceUrl": "https://ar.wikisource.org/wiki/%D8%A7%D9%84%D8%B4%D8%A7%D9%87%D9%86%D8%A7%D9%85%D8%A9",
-   "licence": "GFDL",
-   "attribution": "النص من ويكي مصدر العربي، صفحة «الشاهنامة»، مرخَّص بموجب رخصة الوثائق الحرة (GFDL)؛ المؤلف: الفردوسي",
-   "index": "data/wikisource/shahnameh.index.json",
-   "chunks": [
-    "data/wikisource/shahnameh-001.txt"
-   ]
-  },
-  {
-   "id": "ws:al-bukhala",
-   "title": "البخلاء",
-   "author": "الجاحظ",
-   "authorDeath": 868,
-   "pages": 4,
-   "chars": 545871,
-   "file": "data/wikisource/al-bukhala.txt",
-   "sourceUrl": "https://ar.wikisource.org/wiki/%D8%A7%D9%84%D8%A8%D8%AE%D9%84%D8%A7%D8%A1",
-   "licence": "GFDL",
-   "attribution": "النص من ويكي مصدر العربي، صفحة «البخلاء»، مرخَّص بموجب رخصة الوثائق الحرة (GFDL)؛ المؤلف: الجاحظ",
-   "index": "data/wikisource/al-bukhala.index.json",
-   "chunks": [
-    "data/wikisource/al-bukhala-001.txt",
-    "data/wikisource/al-bukhala-002.txt",
-    "data/wikisource/al-bukhala-003.txt",
-    "data/wikisource/al-bukhala-004.txt",
-    "data/wikisource/al-bukhala-005.txt",
-    "data/wikisource/al-bukhala-006.txt"
-   ]
-  },
-  {
-   "id": "ws:hayy-ibn-yaqzan",
-   "title": "حي بن يقظان",
-   "author": "ابن طفيل",
-   "authorDeath": 1185,
-   "pages": 1,
-   "chars": 97385,
-   "file": "data/wikisource/hayy-ibn-yaqzan.txt",
-   "sourceUrl": "https://ar.wikisource.org/wiki/%D8%AD%D9%8A_%D8%A8%D9%86_%D9%8A%D9%82%D8%B8%D8%A7%D9%86",
-   "licence": "GFDL",
-   "attribution": "النص من ويكي مصدر العربي، صفحة «حي بن يقظان»، مرخَّص بموجب رخصة الوثائق الحرة (GFDL)؛ المؤلف: ابن طفيل",
-   "index": "data/wikisource/hayy-ibn-yaqzan.index.json",
-   "chunks": [
-    "data/wikisource/hayy-ibn-yaqzan-001.txt"
-   ]
-  },
   {
    "id": "ws:maqamat-al-hariri",
    "title": "مقامات الحريري",
@@ -155,6 +26,134 @@
    ]
   },
   {
+   "id": "ws:khalila-wa-dimna",
+   "title": "كليلة ودمنة",
+   "author": "ابن المقفع",
+   "authorDeath": 756,
+   "pages": 20,
+   "chars": 241404,
+   "file": "data/wikisource/khalila-wa-dimna.txt",
+   "index": "data/wikisource/khalila-wa-dimna.index.json",
+   "chunks": [
+    "data/wikisource/khalila-wa-dimna-001.txt",
+    "data/wikisource/khalila-wa-dimna-002.txt",
+    "data/wikisource/khalila-wa-dimna-003.txt"
+   ],
+   "sourceUrl": "https://ar.wikisource.org/wiki/%D9%83%D9%84%D9%8A%D9%84%D8%A9_%D9%88%D8%AF%D9%85%D9%86%D8%A9",
+   "licence": "GFDL",
+   "attribution": "النص من ويكي مصدر العربي، صفحة «كليلة ودمنة»، مرخَّص بموجب رخصة الوثائق الحرة (GFDL)؛ المؤلف: ابن المقفع"
+  },
+  {
+   "id": "ws:alf-layla-wa-layla",
+   "title": "ألف ليلة وليلة",
+   "author": "",
+   "authorDeath": null,
+   "pages": 7,
+   "chars": 870118,
+   "file": "data/wikisource/alf-layla-wa-layla.txt",
+   "index": "data/wikisource/alf-layla-wa-layla.index.json",
+   "chunks": [
+    "data/wikisource/alf-layla-wa-layla-001.txt",
+    "data/wikisource/alf-layla-wa-layla-002.txt",
+    "data/wikisource/alf-layla-wa-layla-003.txt",
+    "data/wikisource/alf-layla-wa-layla-004.txt",
+    "data/wikisource/alf-layla-wa-layla-005.txt",
+    "data/wikisource/alf-layla-wa-layla-006.txt",
+    "data/wikisource/alf-layla-wa-layla-007.txt",
+    "data/wikisource/alf-layla-wa-layla-008.txt",
+    "data/wikisource/alf-layla-wa-layla-009.txt"
+   ],
+   "sourceUrl": "https://ar.wikisource.org/wiki/%D8%A3%D9%84%D9%81_%D9%84%D9%8A%D9%84%D8%A9_%D9%88%D9%84%D9%8A%D9%84%D8%A9",
+   "licence": "GFDL",
+   "attribution": "النص من ويكي مصدر العربي، صفحة «ألف ليلة وليلة»، مرخَّص بموجب رخصة الوثائق الحرة (GFDL)"
+  },
+  {
+   "id": "ws:al-bukhala",
+   "title": "البخلاء",
+   "author": "الجاحظ",
+   "authorDeath": 868,
+   "pages": 4,
+   "chars": 545871,
+   "file": "data/wikisource/al-bukhala.txt",
+   "index": "data/wikisource/al-bukhala.index.json",
+   "chunks": [
+    "data/wikisource/al-bukhala-001.txt",
+    "data/wikisource/al-bukhala-002.txt",
+    "data/wikisource/al-bukhala-003.txt",
+    "data/wikisource/al-bukhala-004.txt",
+    "data/wikisource/al-bukhala-005.txt",
+    "data/wikisource/al-bukhala-006.txt"
+   ],
+   "sourceUrl": "https://ar.wikisource.org/wiki/%D8%A7%D9%84%D8%A8%D8%AE%D9%84%D8%A7%D8%A1",
+   "licence": "GFDL",
+   "attribution": "النص من ويكي مصدر العربي، صفحة «البخلاء»، مرخَّص بموجب رخصة الوثائق الحرة (GFDL)؛ المؤلف: الجاحظ"
+  },
+  {
+   "id": "ws:hayy-ibn-yaqzan",
+   "title": "حي بن يقظان",
+   "author": "ابن طفيل",
+   "authorDeath": 1185,
+   "pages": 1,
+   "chars": 97385,
+   "file": "data/wikisource/hayy-ibn-yaqzan.txt",
+   "index": "data/wikisource/hayy-ibn-yaqzan.index.json",
+   "chunks": [
+    "data/wikisource/hayy-ibn-yaqzan-001.txt"
+   ],
+   "sourceUrl": "https://ar.wikisource.org/wiki/%D8%AD%D9%8A_%D8%A8%D9%86_%D9%8A%D9%82%D8%B8%D8%A7%D9%86",
+   "licence": "GFDL",
+   "attribution": "النص من ويكي مصدر العربي، صفحة «حي بن يقظان»، مرخَّص بموجب رخصة الوثائق الحرة (GFDL)؛ المؤلف: ابن طفيل"
+  },
+  {
+   "id": "ws:maqamat-al-suyuti",
+   "title": "مقامات السيوطي",
+   "author": "جلال الدين السيوطي",
+   "authorDeath": 1505,
+   "pages": 1,
+   "chars": 69390,
+   "file": "data/wikisource/maqamat-al-suyuti.txt",
+   "index": "data/wikisource/maqamat-al-suyuti.index.json",
+   "chunks": [
+    "data/wikisource/maqamat-al-suyuti-001.txt"
+   ],
+   "sourceUrl": "https://ar.wikisource.org/wiki/%D9%85%D9%82%D8%A7%D9%85%D8%A7%D8%AA_%D8%A7%D9%84%D8%B3%D9%8A%D9%88%D8%B7%D9%8A",
+   "licence": "GFDL",
+   "attribution": "النص من ويكي مصدر العربي، صفحة «مقامات السيوطي»، مرخَّص بموجب رخصة الوثائق الحرة (GFDL)؛ المؤلف: جلال الدين السيوطي"
+  },
+  {
+   "id": "ws:maqamat-al-hamadhani",
+   "title": "مقامات بديع الزمان الهمذاني",
+   "author": "بديع الزمان الهمذاني",
+   "authorDeath": 1008,
+   "pages": 52,
+   "chars": 177835,
+   "file": "data/wikisource/maqamat-al-hamadhani.txt",
+   "index": "data/wikisource/maqamat-al-hamadhani.index.json",
+   "chunks": [
+    "data/wikisource/maqamat-al-hamadhani-001.txt",
+    "data/wikisource/maqamat-al-hamadhani-002.txt"
+   ],
+   "sourceUrl": "https://ar.wikisource.org/wiki/%D9%85%D9%82%D8%A7%D9%85%D8%A7%D8%AA_%D8%A8%D8%AF%D9%8A%D8%B9_%D8%A7%D9%84%D8%B2%D9%85%D8%A7%D9%86_%D8%A7%D9%84%D9%87%D9%85%D8%B0%D8%A7%D9%86%D9%8A",
+   "licence": "GFDL",
+   "attribution": "النص من ويكي مصدر العربي، صفحة «مقامات بديع الزمان الهمذاني»، مرخَّص بموجب رخصة الوثائق الحرة (GFDL)؛ المؤلف: بديع الزمان الهمذاني"
+  },
+  {
+   "id": "ws:shahnameh",
+   "title": "الشاهنامة",
+   "author": "الفردوسي",
+   "authorDeath": 1020,
+   "pages": 5,
+   "chars": 57863,
+   "file": "data/wikisource/shahnameh.txt",
+   "index": "data/wikisource/shahnameh.index.json",
+   "chunks": [
+    "data/wikisource/shahnameh-001.txt"
+   ],
+   "sourceUrl": "https://ar.wikisource.org/wiki/%D8%A7%D9%84%D8%B4%D8%A7%D9%87%D9%86%D8%A7%D9%85%D8%A9",
+   "licence": "GFDL",
+   "attribution": "النص من ويكي مصدر العربي، صفحة «الشاهنامة»، مرخَّص بموجب رخصة الوثائق الحرة (GFDL)؛ المؤلف: الفردوسي"
+  },
+  {
    "id": "ws:al-zir-salim",
    "title": "الزير سالم",
    "author": "",
@@ -162,15 +161,15 @@
    "pages": 5,
    "chars": 230446,
    "file": "data/wikisource/al-zir-salim.txt",
-   "sourceUrl": "https://ar.wikisource.org/wiki/%D8%A7%D9%84%D8%B2%D9%8A%D8%B1_%D8%B3%D8%A7%D9%84%D9%85",
-   "licence": "GFDL",
-   "attribution": "النص من ويكي مصدر العربي، صفحة «الزير سالم»، مرخَّص بموجب رخصة الوثائق الحرة (GFDL)",
    "index": "data/wikisource/al-zir-salim.index.json",
    "chunks": [
     "data/wikisource/al-zir-salim-001.txt",
     "data/wikisource/al-zir-salim-002.txt",
     "data/wikisource/al-zir-salim-003.txt"
-   ]
+   ],
+   "sourceUrl": "https://ar.wikisource.org/wiki/%D8%A7%D9%84%D8%B2%D9%8A%D8%B1_%D8%B3%D8%A7%D9%84%D9%85",
+   "licence": "GFDL",
+   "attribution": "النص من ويكي مصدر العربي، صفحة «الزير سالم»، مرخَّص بموجب رخصة الوثائق الحرة (GFDL)"
   }
  ]
 }

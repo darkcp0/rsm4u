@@ -1,12 +1,12 @@
 {
- "lastRun": "2026-12-12T21:20:28.363Z",
- "mode": "climb",
- "books": 183042,
+ "lastRun": "2026-12-12T21:28:45.967Z",
+ "mode": "incremental",
+ "books": 183045,
  "shelves": 21,
  "shards": 92,
  "counts": {
   "novels": 3607,
-  "stories": 2329,
+  "stories": 2337,
   "kids": 2942,
   "religion": 38023,
   "aco": 630,
@@ -25,10 +25,10 @@
   "audio": 1183,
   "general": 78271,
   "comics": 199,
-  "en-all": 28470
+  "en-all": 28465
  },
- "searchIndexBytes": 18494868,
- "videos": 242,
+ "searchIndexBytes": 18494942,
+ "videos": 0,
  "audiobooks": 1183,
  "narrationGrants": 0,
  "sources": [

@@ -1,0 +1,42 @@
+{
+ "id": "ws:al-bukhala",
+ "title": "البخلاء",
+ "author": "الجاحظ",
+ "pages": 4,
+ "chars": 545871,
+ "chunkBytes": 184320,
+ "chunks": [
+  {
+   "file": "data/wikisource/al-bukhala-001.txt",
+   "bytes": 184274,
+   "chars": 104049
+  },
+  {
+   "file": "data/wikisource/al-bukhala-002.txt",
+   "bytes": 184295,
+   "chars": 104210
+  },
+  {
+   "file": "data/wikisource/al-bukhala-003.txt",
+   "bytes": 184208,
+   "chars": 103911
+  },
+  {
+   "file": "data/wikisource/al-bukhala-004.txt",
+   "bytes": 184277,
+   "chars": 104215
+  },
+  {
+   "file": "data/wikisource/al-bukhala-005.txt",
+   "bytes": 184134,
+   "chars": 103953
+  },
+  {
+   "file": "data/wikisource/al-bukhala-006.txt",
+   "bytes": 45584,
+   "chars": 25523
+  }
+ ],
+ "licence": "GFDL",
+ "sourceUrl": "https://ar.wikisource.org/wiki/%D8%A7%D9%84%D8%A8%D8%AE%D9%84%D8%A7%D8%A1"
+}

@@ -1,0 +1,57 @@
+{
+ "id": "ws:alf-layla-wa-layla",
+ "title": "ألف ليلة وليلة",
+ "author": "",
+ "pages": 7,
+ "chars": 870118,
+ "chunkBytes": 184320,
+ "chunks": [
+  {
+   "file": "data/wikisource/alf-layla-wa-layla-001.txt",
+   "bytes": 182915,
+   "chars": 103028
+  },
+  {
+   "file": "data/wikisource/alf-layla-wa-layla-002.txt",
+   "bytes": 178648,
+   "chars": 99534
+  },
+  {
+   "file": "data/wikisource/alf-layla-wa-layla-003.txt",
+   "bytes": 180326,
+   "chars": 99946
+  },
+  {
+   "file": "data/wikisource/alf-layla-wa-layla-004.txt",
+   "bytes": 182288,
+   "chars": 101813
+  },
+  {
+   "file": "data/wikisource/alf-layla-wa-layla-005.txt",
+   "bytes": 181816,
+   "chars": 101210
+  },
+  {
+   "file": "data/wikisource/alf-layla-wa-layla-006.txt",
+   "bytes": 181150,
+   "chars": 100515
+  },
+  {
+   "file": "data/wikisource/alf-layla-wa-layla-007.txt",
+   "bytes": 167305,
+   "chars": 92891
+  },
+  {
+   "file": "data/wikisource/alf-layla-wa-layla-008.txt",
+   "bytes": 184107,
+   "chars": 101960
+  },
+  {
+   "file": "data/wikisource/alf-layla-wa-layla-009.txt",
+   "bytes": 124725,
+   "chars": 69205
+  }
+ ],
+ "licence": "GFDL",
+ "sourceUrl": "https://ar.wikisource.org/wiki/%D8%A3%D9%84%D9%81_%D9%84%D9%8A%D9%84%D8%A9_%D9%88%D9%84%D9%8A%D9%84%D8%A9"
+}

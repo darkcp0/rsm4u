@@ -1,0 +1,27 @@
+{
+ "id": "ws:al-zir-salim",
+ "title": "الزير سالم",
+ "author": "",
+ "pages": 5,
+ "chars": 230446,
+ "chunkBytes": 184320,
+ "chunks": [
+  {
+   "file": "data/wikisource/al-zir-salim-001.txt",
+   "bytes": 184315,
+   "chars": 102078
+  },
+  {
+   "file": "data/wikisource/al-zir-salim-002.txt",
+   "bytes": 182399,
+   "chars": 101062
+  },
+  {
+   "file": "data/wikisource/al-zir-salim-003.txt",
+   "bytes": 49249,
+   "chars": 27302
+  }
+ ],
+ "licence": "GFDL",
+ "sourceUrl": "https://ar.wikisource.org/wiki/%D8%A7%D9%84%D8%B2%D9%8A%D8%B1_%D8%B3%D8%A7%D9%84%D9%85"
+}

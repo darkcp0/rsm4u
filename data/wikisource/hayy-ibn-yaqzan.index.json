@@ -1,0 +1,17 @@
+{
+ "id": "ws:hayy-ibn-yaqzan",
+ "title": "حي بن يقظان",
+ "author": "ابن طفيل",
+ "pages": 1,
+ "chars": 97385,
+ "chunkBytes": 184320,
+ "chunks": [
+  {
+   "file": "data/wikisource/hayy-ibn-yaqzan-001.txt",
+   "bytes": 175640,
+   "chars": 97385
+  }
+ ],
+ "licence": "GFDL",
+ "sourceUrl": "https://ar.wikisource.org/wiki/%D8%AD%D9%8A_%D8%A8%D9%86_%D9%8A%D9%82%D8%B8%D8%A7%D9%86"
+}
