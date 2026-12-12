@@ -643,7 +643,22 @@ async function loadArchiveFiction(today) {
    drains the bot's updates, downloads the post's file and image once, and keeps an
    import log keyed by post id. A post he marked as a modern commercial edition is
    flagged rather than published, and waits for a person to decide. */
-const TG_OWN_PATH = path.join(DATA, 'tg-own.json');
+const TG_OWN_PATH = (() => {
+  const direct = path.join(DATA, 'tg-own.json');
+  try {
+    const alts = readdirSync(DATA).filter((f) => /(^|-)tg-own.*\.json$/.test(f));
+    let best = null, bestN = -1;
+    for (const f of alts) {
+      try {
+        const d = JSON.parse(readFileSync(path.join(DATA, f), 'utf8'));
+        const n = Array.isArray(d.posts) ? d.posts.length : 0;
+        if (n > bestN) { bestN = n; best = f; }
+      } catch (e) {}
+    }
+    if (best) return path.join(DATA, best);
+  } catch (e) {}
+  return direct;
+})();
 async function loadOwnChannel(today) {
   if (!existsSync(TG_OWN_PATH)) return [];
   let store = null;
