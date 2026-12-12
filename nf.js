@@ -357,7 +357,7 @@
     var artBox = art(book, 'nf-card-art');
     var badge = el('span', 'nf-card-tag');
     var readable = A && A.isReadable ? A.isReadable(book) : true;
-    badge.textContent = book.__suggested ? s('suggested') : (readable ? s('readBadge') : 'IA');
+    badge.textContent = book.playable ? (I.getLang() === 'ar' ? 'مسموع' : 'Audio') : (book.__suggested ? s('suggested') : (readable ? s('readBadge') : 'IA'));
     if (!readable) badge.style.color = 'var(--muted)';
     if (book.__suggested) { badge.style.color = 'var(--accent)'; badge.style.borderColor = 'rgba(242,178,63,.5)'; }
     artBox.appendChild(badge);
@@ -485,7 +485,7 @@
     return clean || raw;
   }
 
-  window.RSMnf._util = { el: el, s: s, num: num, plain: plain, titleOf: titleOf, withCovers: withCovers, coverProbe: coverProbe, blankCover: blankCover, toast: toast, coverOf: coverOf, iaMeta: iaMeta, nfCard: nfCard, rowShell: rowShell, fillRow: fillRow, skeletonRow: skeletonRow, progressOf: progressOf, saveProgress: saveProgress, profile: profile, saveProfile: saveProfile, inList: inList, toggleList: toggleList, noteOpen: noteOpen };
+  window.RSMnf._util = { el: el, s: s, num: num, plain: plain, titleOf: titleOf, withCovers: withCovers, coverProbe: coverProbe, blankCover: blankCover, art: art, toast: toast, coverOf: coverOf, iaMeta: iaMeta, nfCard: nfCard, rowShell: rowShell, fillRow: fillRow, skeletonRow: skeletonRow, progressOf: progressOf, saveProgress: saveProgress, profile: profile, saveProfile: saveProfile, inList: inList, toggleList: toggleList, noteOpen: noteOpen };
 })();
 
 /* ---------- homepage: hero + rows ---------- */
@@ -1188,7 +1188,11 @@
     read.href = 'reader.html?id=' + encodeURIComponent(book.id);
     read.appendChild(document.createTextNode(prog ? s('resume') : s('read')));
     read.addEventListener('click', function () { U.noteOpen(book.id); });
-    actions.appendChild(read);
+    if (book.playable) {
+      read.href = '#/book/' + encodeURIComponent(book.id);
+      read.textContent = I.getLang() === 'ar' ? 'استمع الآن' : 'Listen now';
+      actions.appendChild(read);
+    } else if (!A.isReadable || A.isReadable(book)) actions.appendChild(read);
 
     var listBtn = el('button', 'nf-btn is-ghost is-icon' + (U.inList(book.id) ? ' is-on' : ''));
     listBtn.type = 'button';
@@ -1538,7 +1542,7 @@
     /* The card that was tapped already holds the record: paint from it now and
        let the archive fill in the rest, so the page never shows a blank. */
     var pending = window.__nfPending;
-    if (pending && pending.id === id) {
+    if (pending && pending.id === id && !pending._lite) {
       window.__nfPending = null;
       paint(page, pending);
     } else {
@@ -1558,7 +1562,9 @@
         page.appendChild(miss);
         return;
       }
-      if (pending && pending.id === book.id && page.querySelector('.nf-title-hero')) return;
+      if (!page.isConnected) return;
+      if (pending && pending === book && page.querySelector('.nf-title-hero')) return;
+      if (window.__nfPending === pending) window.__nfPending = null;
       paint(page, book);
     }).catch(function () {
       page.innerHTML = '';
@@ -1572,29 +1578,25 @@
     var prog = U.progressOf(book.id);
 
     var hero = el('section', 'nf-title-hero');
-    var bg = el('div', 'nf-hero-bg');
-    var bgImg = document.createElement('img');
-    bgImg.alt = '';
-    bgImg.src = C.pageZeroUrl(book.ident || book.id);
-    bgImg.addEventListener('error', function () {
-      var cover = U.coverOf(book);
-      if (cover && bgImg.src !== cover) bgImg.src = cover;
-    });
-    bg.appendChild(bgImg);
-    hero.appendChild(bg);
-
     var inner = el('div', 'nf-title-inner');
-    var artBox = el('div', 'nf-title-art');
-    var artImg = document.createElement('img');
-    artImg.alt = '';
-    artImg.src = C.pageZeroUrl(book.ident || book.id);
-    artImg.addEventListener('error', function () {
-      if (artImg.dataset.retry) { artBox.innerHTML = ''; artBox.appendChild(U.el('div', 'nf-card-fallback')); return; }
-      artImg.dataset.retry = '1';
-      artImg.src = U.coverOf(book);
-    });
-    artBox.appendChild(artImg);
+    var artBox = U.art(Object.assign({}, book, { __strict: false }), 'nf-title-art');
     inner.appendChild(artBox);
+    var bg = el('div', 'nf-hero-bg');
+    hero.appendChild(bg);
+    /* Mirror only a successfully painted cover, not an unverified first scan. */
+    var syncBackdrop = function () {
+      var state = artBox.getAttribute('data-cover'), image = artBox.querySelector('img');
+      if (!image || (state !== 'archive' && state !== 'page')) { bg.replaceChildren(); return; }
+      if (bg.firstChild && bg.firstChild.src === image.src) return;
+      var backdrop = document.createElement('img');
+      backdrop.alt = '';
+      backdrop.src = image.currentSrc || image.src;
+      bg.replaceChildren(backdrop);
+    };
+    if (!book.blank && typeof MutationObserver !== 'undefined') {
+      var watchArt = new MutationObserver(function () { syncBackdrop(); if (artBox.hasAttribute('data-cover')) watchArt.disconnect(); });
+      watchArt.observe(artBox, { attributes: true, attributeFilter: ['data-cover'] });
+    }
 
     var copy = el('div', 'nf-title-copy');
     var back = el('a', 'nf-btn is-ghost');
@@ -1759,6 +1761,112 @@
   window.RSMnf.renderTitle = renderTitle;
 })();
 
+/* ---------- audiobooks: native player, no media fetch or external navigation ---------- */
+(function () {
+  'use strict';
+  var I = window.RSMi18n, A = window.RSMapp, U = window.RSMnf._util;
+  var el = U.el;
+  function text(ar, en) { return I.getLang() === 'ar' ? ar : en; }
+  function duration(seconds) {
+    var n = Math.round(Number(seconds));
+    if (!Number.isFinite(n) || n < 1) return '';
+    var h = Math.floor(n / 3600), m = Math.floor(n % 3600 / 60), sec = n % 60;
+    function two(v) { return String(v).padStart(2, '0'); }
+    return h ? h + ':' + two(m) + ':' + two(sec) : m + ':' + two(sec);
+  }
+  function validUrl(candidate) {
+    try {
+      var u = new URL(candidate);
+      return u.protocol === 'https:' && u.hostname.endsWith('.archive.org') && !u.username && !u.password ? u.href : '';
+    } catch (e) { return ''; }
+  }
+  function tracks(book) {
+    return (book.audio && Array.isArray(book.audio.t) ? book.audio.t : []).filter(function (t) {
+      return Array.isArray(t) && typeof t[1] === 'string' && validUrl(t[1]);
+    });
+  }
+  function renderAudioShelf(main) {
+    var shelf = A.shelfById('audio');
+    var page = el('section', 'page');
+    var head = el('div', 'results-head');
+    head.appendChild(el('h1', 'results-title', text('روايات مسموعة', 'Audiobooks')));
+    head.appendChild(el('p', 'shelf-line', text('تسجيلات تُستمع إليها داخل الموقع، مع إمكان اختيار المسار.', 'Recordings you can play here, with a selectable track list.')));
+    page.appendChild(head);
+    var grid = el('div', 'nf-results'); page.appendChild(grid);
+    var note = el('p', 'nf-note'); note.setAttribute('role', 'status'); page.appendChild(note);
+    var more = el('button', 'nf-btn is-ghost', text('عرض المزيد', 'Show more')); more.type = 'button'; page.appendChild(more);
+    main.replaceChildren(page);
+    if (!shelf || !shelf.count) { note.textContent = text('لا توجد تسجيلات متاحة بعد.', 'No recordings are available yet.'); more.hidden = true; return; }
+    head.appendChild(el('p', 'results-count', U.num(shelf.count) + ' ' + text('تسجيل', 'recordings')));
+    var offset = 0;
+    function load() {
+      if (more.disabled || offset >= shelf.count) return;
+      more.disabled = true; note.textContent = text('جارٍ التحميل…', 'Loading…');
+      var limit = Math.min(36, shelf.count - offset);
+      A.loadRange(shelf, offset, limit).then(function (books) {
+        if (!page.isConnected) return;
+        var frag = document.createDocumentFragment();
+        books.forEach(function (b) {
+          if (!b.playable || !tracks(b).length) return;
+          var card = U.nfCard(b);
+          var info = el('div', 'nf-card-sub', duration(b.audio.d) || ''); info.dir = 'ltr';
+          card.appendChild(info); frag.appendChild(card);
+        });
+        grid.appendChild(frag); offset += limit;
+        note.textContent = ''; more.hidden = offset >= shelf.count;
+      }).catch(function () { note.textContent = text('تعذر تحميل التسجيلات. حاول مجددًا.', 'Could not load recordings. Try again.'); })
+        .finally(function () { more.disabled = false; });
+    }
+    more.addEventListener('click', load); load();
+  }
+  function renderAudioTitle(main, id) {
+    var page = el('section', 'page nf-audio');
+    var back = el('a', 'nf-btn is-ghost', text('روايات مسموعة', 'Audiobooks')); back.href = '#/shelf/audio'; page.appendChild(back);
+    var status = el('p', 'nf-note', text('جارٍ تحميل التسجيل…', 'Loading recording…')); status.setAttribute('role', 'status'); page.appendChild(status);
+    main.replaceChildren(page);
+    A.resolveBook(id).then(function (b) {
+      if (!page.isConnected) return;
+      var list = b && b.playable ? tracks(b) : [];
+      if (!list.length) { status.textContent = text('لا يتوفر تسجيل قابل للتشغيل.', 'No playable recording is available.'); return; }
+      var summary = el('div', 'nf-audio-heading'); summary.appendChild(U.art(b, 'nf-title-art'));
+      var copy = el('div'); copy.appendChild(el('h1', 'results-title', U.titleOf(b)));
+      if (b.author) copy.appendChild(el('p', 'nf-title-sub', b.author));
+      copy.appendChild(el('p', 'nf-note', [duration(b.audio.d), U.num(list.length) + ' ' + text('مسار', 'tracks')].filter(Boolean).join(' · ')));
+      summary.appendChild(copy); page.insertBefore(summary, status);
+      var player = el('audio'); player.controls = true; player.preload = 'none';
+      player.setAttribute('aria-label', text('مشغل الرواية المسموعة', 'Audiobook player'));
+      page.insertBefore(player, status);
+      var chapters = el('ol', 'nf-audio-tracks'), buttons = [];
+      page.appendChild(el('h2', null, text('المسارات', 'Tracks'))); page.appendChild(chapters);
+      var active = -1;
+      function select(index, play) {
+        if (index < 0 || index >= list.length) return;
+        var t = list[index]; active = index;
+        buttons.forEach(function (btn, i) { if (i === index) btn.setAttribute('aria-current', 'true'); else btn.removeAttribute('aria-current'); });
+        status.textContent = text('المسار الحالي: ', 'Current track: ') + (t[0] || U.num(index + 1));
+        var url = validUrl(t[1]);
+        if (player.src !== url) player.src = url;
+        if (play) player.play().catch(function (e) {
+          if (active === index && e.name !== 'AbortError') status.textContent = text('تعذر بدء التشغيل. جرّب زر التشغيل أو اختر مسارًا آخر.', 'Could not start playback. Try Play or choose another track.');
+        });
+      }
+      list.forEach(function (t, i) {
+        var row = el('li'), btn = el('button', 'nf-btn is-ghost', t[0] || text('مسار ', 'Track ') + U.num(i + 1)); btn.type = 'button';
+        var length = duration(t[2]); if (length) { var time = el('span', null, length); time.dir = 'ltr'; btn.appendChild(time); }
+        btn.addEventListener('click', function () { select(i, true); }); buttons.push(btn); row.appendChild(btn); chapters.appendChild(row);
+      });
+      player.addEventListener('ended', function () {
+        if (active + 1 < list.length) select(active + 1, true);
+        else status.textContent = text('انتهى التسجيل.', 'Recording finished.');
+      });
+      player.addEventListener('error', function () { status.textContent = text('تعذّر تحميل هذا المسار. اختر مسارًا آخر أو حاول مجددًا.', 'Could not load this track. Try again or choose another track.'); });
+      select(0, false);
+    });
+  }
+  window.RSMnf.renderAudioShelf = renderAudioShelf;
+  window.RSMnf.renderAudioTitle = renderAudioTitle;
+})();
+
 /* ---------- search page ---------- */
 (function () {
   'use strict';
@@ -1815,7 +1923,9 @@
 
   function keep(e) {
     if (st.status === 'free' && e[3] === 0) return false;
-    if (st.status === 'meta' && e[3] !== 0) return false;
+    var audio = String(e[2]).indexOf('ia-audio:') === 0;
+    if (st.status === 'audio' && !audio) return false;
+    if (st.status === 'meta' && (e[3] !== 0 || audio)) return false;
     if (st.lang && langOf(e) !== st.lang) return false;
     if (st.cat && typeof e[5] === 'number' && C.shelfFromCode && C.shelfFromCode(e[5]) !== st.cat) return false;
     if (st.age === 'kids' && ageOf(e) !== 'kids') return false;
@@ -1872,7 +1982,7 @@
     select(s('cat'), catOptions, function (v) { st.cat = v; run(); }, st.cat);
     select(s('lang'), [[s('lang') + ': ' + s('all'), ''], [s('arabic'), 'ar'], [s('english'), 'en']], function (v) { st.lang = v; run(); }, st.lang);
     select(isAr() ? 'العمر' : 'Age', [[isAr() ? 'العمر: الكل' : 'Age: all', ''], [isAr() ? 'أطفال' : 'Children', 'kids'], [isAr() ? 'غير محدد' : 'Unlabelled', 'unknown']], function (v) { st.age = v; run(); }, st.age);
-    select(s('status'), [[s('status') + ': ' + s('all'), ''], [s('free'), 'free'], [s('metaOnly'), 'meta']], function (v) { st.status = v; run(); }, st.status);
+    select(s('status'), [[s('status') + ': ' + s('all'), ''], [s('free'), 'free'], [isAr() ? 'مسموع' : 'Audio', 'audio'], [s('metaOnly'), 'meta']], function (v) { st.status = v; run(); }, st.status);
     select(isAr() ? 'ترتيب' : 'Sort', [[isAr() ? 'الأدق أولاً' : 'Relevance', 'rel'], [isAr() ? 'الأكثر قراءة' : 'Most read', 'popular'], [isAr() ? 'حسب العنوان' : 'Title', 'title'], [isAr() ? 'حسب المؤلف' : 'Author', 'author']], function (v) { st.sort = v; run(); }, st.sort);
     wrap.appendChild(filters);
 
@@ -1999,7 +2109,7 @@
            measured this cover as blank, so the card draws its typographic cover
            and never requests the image. Eight-field entries behave as before. */
         var blank = e[8] === 'b';
-        frag.appendChild(U.nfCard({ id: e[2], ident: e[2], src: 'ia', title: e[0], author: e[1], _lite: true, _rd: e[3] !== 0, blank: blank }));
+        frag.appendChild(U.nfCard({ id: e[2], ident: e[2], src: 'ia', title: e[0], author: e[1], _lite: true, _rd: e[3] !== 0, blank: blank, hasText: e[9] === 1, playable: String(e[2]).indexOf('ia-audio:') === 0 }));
       });
       grid.appendChild(frag);
       /* A thin local shelf gets live archive results underneath it. */
@@ -2273,10 +2383,12 @@
       if (hash.indexOf('#/mylist') === 0) { window.RSMnf.renderCollection(main, 'list'); return true; }
       if (hash.indexOf('#/history') === 0) { window.RSMnf.renderCollection(main, 'history'); return true; }
       if (route.view === 'home') { window.RSMnf.renderHome(main); return true; }
+      if (route.view === 'shelf' && route.id === 'audio') { window.RSMnf.renderAudioShelf(main); return true; }
       if (route.view === 'shelf' && (window.RSMnf.isCuratedShelf(route.id) || !A.shelfById(route.id))) { window.RSMnf.renderCuratedShelf(main, route.id); return true; }
       if (route.view === 'search') { window.RSMnf.renderSearch(main, route.q); return true; }
       if (route.view === 'book') {
         var id = String(route.id || '');
+        if (id.indexOf('ia-audio:') === 0) { window.RSMnf.renderAudioTitle(main, id); return true; }
         /* Local library items and Open Library books keep app.js's own page. */
         if (id.indexOf('my-') === 0 || id.indexOf('ol') === 0) return false;
         window.RSMnf.renderTitle(main, id);
