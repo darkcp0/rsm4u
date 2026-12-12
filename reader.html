@@ -6,7 +6,7 @@
 <title>RSM4U — قارئ الكتب</title>
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0b0c10">
-<link rel="icon" type="image/png" href="assets/9-dragon-badge.png">
+<link rel="icon" type="image/png" href="assets/12-dragon-badge-64.png">
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; background: #0b0c10; color: #e8e9ee; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Naskh Arabic", sans-serif; }
@@ -403,15 +403,16 @@
     savePos();
   }
 
-  /* Nothing we can show here: say so and link to the archive, never a blank panel. */
+  function backToBook() {
+    return '<p><a href="index.html#/book/' + encodeURIComponent(id) + '">' +
+      (I.getLang() === 'ar' ? 'العودة إلى صفحة الكتاب' : 'Back to the book page') + '</a></p>';
+  }
+
+  /* A missing in-site format never sends the reader elsewhere. */
   function noReader() {
     mode = 'embed';
-    var ident = (book && book.ident) || id;
-    var line = I.getLang() === 'ar'
-      ? 'هذا الكتاب لا يحتوي على صفحات مصورة في نسخته الحرة.'
-      : 'This free copy has no page scans we can show here.';
-    fail('<p>' + line + '</p><p><a href="index.html#/book/' + encodeURIComponent(id) + '">' + (I.getLang() === 'ar' ? 'العودة إلى صفحة الكتاب' : 'Back to the book page') + '</a> · <a class="nf-source" href="https://archive.org/details/' + encodeURIComponent(ident) +
-      '" target="_blank" rel="noopener">' + t('reader.iaPage') + '</a></p>');
+    var line = I.getLang() === 'ar' ? 'هذا الكتاب غير متاح للقراءة داخل الموقع.' : 'This book cannot be read inside the site.';
+    fail('<p>' + line + '</p>' + backToBook());
   }
 
   /* The catalogue is sharded: the id index says where the book sits, then one
@@ -445,9 +446,7 @@
          with no verdict (or a blocked publisher/series) stays metadata-only. */
       var gate = window.RSMrights;
       function rightsBlocked() {
-        fail('<p>' + t('reader.rights') + '</p><p><a href="index.html#/book/' + encodeURIComponent(id) + '">' + (I.getLang() === 'ar' ? 'العودة إلى صفحة الكتاب' : 'Back to the book page') + '</a> · <a class="nf-source" href="' +
-          (b.details || ('https://archive.org/details/' + encodeURIComponent(b.ident || b.id))) +
-          '" target="_blank" rel="noopener">' + t('reader.iaPage') + '</a></p>');
+        fail('<p>' + t('reader.rights') + '</p>' + backToBook());
       }
       function startReading() {
         /* A book the site itself hosts (the Telegram picks in data/books):
@@ -512,6 +511,7 @@
           });
         }
       }
+      if (b.metaOnly || (b.src && b.src !== 'ia' && b.src !== 'g')) { noReader(); return; }
       if (!gate) { if (b.comic) rightsBlocked(); else startReading(); return; }
       if (gate.allowsReader(b)) { startReading(); return; }
       if (!b.comic) { rightsBlocked(); return; }
@@ -880,6 +880,14 @@
     loadScript('https://cdn.jsdelivr.net/npm/epubjs@0.3.93/dist/epub.min.js').then(function () {
       var eb = window.ePub(url);
       var rendition = eb.renderTo('epub-viewer', { width: '100%', height: '100%', flow: 'paginated' });
+      rendition.hooks.content.register(function (contents) {
+        contents.document.addEventListener('click', function (event) {
+          var a = event.target && event.target.closest && event.target.closest('a[href]');
+          if (!a) return;
+          var href = (a.getAttribute('href') || '').trim();
+          if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(href)) { event.preventDefault(); event.stopImmediatePropagation(); }
+        }, true);
+      });
       var saved = savedPos();
       var display = rendition.display(saved && saved.cfi ? saved.cfi : undefined);
       var last = 0;
