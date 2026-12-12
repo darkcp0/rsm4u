@@ -170,10 +170,8 @@
      hit carries only its readable flag, so it never needs the full record. */
   function isReadable(b) {
     if (!b) return false;
-    if (b._lite) return b._rd !== false;
-    if (b.src && b.src !== 'ia') return b.src === 'g';
-    if (!gate) return !b.comic;
-    return gate.allowsReader(b);
+    if (b._lite) return !!(b._rightsVerified && b._rd === true);
+    return !!(gate && gate.allowsReader(b));
   }
 
   function coverFor(b) {
