@@ -215,6 +215,38 @@
     });
   }
 
+  /* A cover probe can return an image that exists but says nothing: a blank
+     white page, a scan of a title sheet, a single stray number. Treat a
+     near-uniform image as no cover. */
+  function coverUsable(url) {
+    if (!url) return Promise.resolve(false);
+    return new Promise(function (res) {
+      var img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = function () {
+        try {
+          var w = 32, h = 48, cv = document.createElement('canvas');
+          cv.width = w; cv.height = h;
+          var cx = cv.getContext('2d');
+          cx.drawImage(img, 0, 0, w, h);
+          var d = cx.getImageData(0, 0, w, h).data, n = w * h;
+          var sum = 0, sum2 = 0, flat = 0;
+          for (var i = 0; i < d.length; i += 4) {
+            var y = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114);
+            sum += y; sum2 += y * y;
+            if (y > 238 || y < 18) flat += 1;
+          }
+          var mean = sum / n;
+          var sd = Math.sqrt(Math.max(0, sum2 / n - mean * mean));
+          /* a real cover has contrast and is not almost all white or black */
+          res(sd >= 16 && (flat / n) < 0.82);
+        } catch (e) { res(true); }
+      };
+      img.onerror = function () { res(false); };
+      img.src = url;
+    });
+  }
+
   /* Probe in parallel and keep the ones that have a real cover. */
   function withCovers(books, need) {
     var list = (books || []).slice(0, Math.max(need * 3, need + 12));
@@ -572,6 +604,10 @@
      on screen, and skip records with no real title. If nothing relevant turns
      up the row stays short: a short shelf is honest, an irrelevant one looks
      broken. */
+  /* Shelves worth recommending from: reading for pleasure, not scans or
+     reference. A row whose own books sit elsewhere stays short. */
+  var PLEASURE_SHELVES = { novels: 1, stories: 1, literature: 1, poetry: 1, comics: 1, kids: 1, philosophy: 1, selfdev: 1, travel: 1 };
+
   function isArabicTitle(t) { return /[\u0600-\u06FF]/.test(String(t || '')); }
   function junkRecord(b) {
     var t = String((b && b.title) || '').trim();
@@ -602,17 +638,30 @@
         genreCount[g] = (genreCount[g] || 0) + 1;
         if (genreCount[g] > best) { best = genreCount[g]; shelfId = g; }
       });
-      if (!shelfId || best < 2) return base;
+      /* Only pleasure reading gets topped up. A history row made of scans and
+         reference material stays short: padding it with more scans is noise. */
+      if (!shelfId || best < 2 || !PLEASURE_SHELVES[shelfId]) return base;
       return shelfBooks(shelfId, 60).then(function (pool) {
-        var out = base.slice();
+        var out = base.slice(), cands = [];
         (pool || []).forEach(function (b) {
-          if (out.length >= 12) return;
+          if (cands.length >= 18) return;
           if (!b || !b.id || have[b.id] || junkRecord(b)) return;
           if (isArabicTitle(b.title) !== (lang === 'ar')) return;
           have[b.id] = 1;
-          out.push({ id: b.id, ident: b.ident || b.id, src: b.src || 'ia', title: b.title || '', author: b.author || '', cover: b.cover || '', __suggested: true });
+          cands.push(b);
         });
-        return out;
+        /* each candidate must have a cover that actually shows something */
+        return Promise.all(cands.map(function (b) {
+          return coverProbe(b).then(function (url) {
+            return coverUsable(url).then(function (ok) { return ok ? { b: b, url: url } : null; });
+          }).catch(function () { return null; });
+        })).then(function (rows) {
+          rows.forEach(function (r) {
+            if (!r || out.length >= 12) return;
+            out.push({ id: r.b.id, ident: r.b.ident || r.b.id, src: r.b.src || 'ia', title: r.b.title || '', author: r.b.author || '', cover: r.url, __suggested: true });
+          });
+          return out;
+        });
       });
     }).catch(function () { return base; });
   }
