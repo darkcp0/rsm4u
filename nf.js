@@ -178,38 +178,13 @@
     toastTimer = setTimeout(function () { wrap.hidden = true; }, 2600);
   }
 
-  /* ---------- archive metadata (pages and series) ---------- */
-  var metaCache = {};
+  /* Listing and detail metadata come only from our catalogue. */
   function iaMeta(id) {
-    if (!id) return Promise.resolve(null);
-    if (metaCache[id]) return metaCache[id];
-    var p = fetch('https://archive.org/metadata/' + encodeURIComponent(id), { cache: 'force-cache' })
-      .then(function (r) { if (!r.ok) throw new Error('http'); return r.json(); })
-      .then(function (m) {
-        var md = (m && m.metadata) || {};
-        var files = (m && m.files) || [];
-        var out = {
-          pages: parseInt(md.imagecount, 10) || 0,
-          lang: String(md.language || ''),
-          series: String(md.series || ''),
-          volume: String(md.volume || md.issue || ''),
-          desc: String(md.description || ''),
-          creator: String(md.creator || ''),
-          date: String(md.date || md.publicdate || ''),
-          pdf: '', epub: '', cbz: '', txt: ''
-        };
-        for (var i = 0; i < files.length; i++) {
-          var f = files[i], n = String(f.name || '');
-          if (!out.pdf && /\.pdf$/i.test(n)) out.pdf = n;
-          if (!out.epub && /\.epub$/i.test(n)) out.epub = n;
-          if (!out.cbz && /\.(cbz|cbr)$/i.test(n)) out.cbz = n;
-          if (!out.txt && /\.txt$/i.test(n) && !/_meta\.txt$/i.test(n)) out.txt = n;
-        }
-        return out;
-      })
-      .catch(function () { return null; });
-    metaCache[id] = p;
-    return p;
+    return A.resolveBook(id).then(function (b) {
+      if (!b) return null;
+      var f = b.files || {};
+      return { pages: Number(b.pages || b.imagecount || 0), lang: b.lang || (b.ar ? 'ar' : ''), series: b.series || '', volume: b.volume || '', desc: b.desc || '', date: b.year || '', pdf: f.pdf || '', epub: f.epub || '', txt: f.txt || '' };
+    });
   }
 
   /* ---------- images ---------- */
@@ -318,6 +293,7 @@
        draw the typographic cover immediately and never request the image. */
     if (book.blank) { typographic(box, book); return box; }
     var cover = coverOf(book);
+    if (!cover) { typographic(box, book); return box; }
     var done = false;
     var step = 0;
     function fallback() {
@@ -359,13 +335,13 @@
     function next() {
       if (done) return;
       step++;
-      if (step === 1 && (!book.src || book.src === 'ia') && id) { img.src = firstPage(id); return; }
+      if (step === 1) { fallback(); return; }
       fallback();
     }
     function start() {
       box.appendChild(img);
       if (book.preferPage && id) { step = 1; img.src = firstPage(id); }
-      else if (!cover) next();
+      else if (!cover) fallback();
       else img.src = cover;
     }
     if (coverObserver && cls === 'nf-card-art') { box._loadArt = start; coverObserver.observe(box); }
@@ -800,7 +776,7 @@
     if (b.author) bits.push(b.author);
     if (b.year) bits.push(String(b.year));
     var tail = isAr2() ? 'متاح للقراءة كامل داخل الموقع.' : 'Free to read inside the site.';
-    return (bits.join(' · ') ? bits.join(' · ') + ' — ' : '') + tail;
+    return (bits.join(' · ') ? bits.join(' · ') + '. ' : '') + tail;
   }
 
   function renderHero(manifest, mount, curated, audio) {
@@ -867,7 +843,7 @@
       var listBtn = el('button', 'nf-btn is-ghost' + (U.inList(book.id) ? ' is-on' : ''));
       listBtn.type = 'button';
       listBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
-      listBtn.appendChild(document.createTextNode(U.inList(book.id) ? s('inlist') : s('mylist')));
+      listBtn.appendChild(document.createTextNode(U.inList(book.id) ? s('inlist') : (isAr2() ? 'إضافة إلى قائمتي' : s('mylist'))));
       listBtn.addEventListener('click', function () {
         var added = U.toggleList(book);
         listBtn.classList.toggle('is-on', added);
@@ -880,7 +856,7 @@
       det.href = audio ? '#/shelf/audio' : '#/book/' + encodeURIComponent(book.id);
       det.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>';
       det.appendChild(document.createTextNode(s(audio ? 'more' : 'details')));
-      actions.appendChild(det);
+      if (audio) actions.appendChild(det);
     }
 
     function show(i) {
@@ -926,6 +902,7 @@
       };
       bgImg.onerror = function () { bgImg.removeAttribute('src'); bgImg.style.display = 'none'; };
       if (cover) bgImg.src = cover; else bgImg.removeAttribute('src');
+      if ((b.genres || []).length) b.genres.slice(0,2).forEach(function (g) { meta.appendChild(el('span','nf-pill',A.genreLabel(g))); });
       if (audio) return;
 
       /* The blurb and the numbers come from the archive, once per slide. */
@@ -941,7 +918,7 @@
         if (b.author) bits.push(b.author);
         if (m && m.pages > 1) bits.push(num(m.pages) + ' ' + s('pages'));
         if (U.ratingText(b.id)) bits.push(U.ratingText(b.id));
-        if (m && m.lang) bits.push(m.lang.toUpperCase());
+        (b.genres || []).slice(0,2).forEach(function (g) { bits.push(A.genreLabel(g)); });
         meta.innerHTML = '';
         bits.forEach(function (t, k) {
           if (k) meta.appendChild(el('span', 'dot'));
@@ -960,11 +937,11 @@
       timer = setInterval(function () { if (hero.isConnected) show(index + 1); else stop(); }, 9000);
     }
     hero.addEventListener('pointerenter', stop);
-    hero.addEventListener('pointerleave', start);
+    hero.addEventListener('pointerleave', stop);
     hero.addEventListener('focusin', stop);
 
-    show(0);
-    start();
+    var day = Math.floor(Date.now() / 86400000);
+    show(day % cands.length);
   }
 
   /* ---------- the home page ---------- */
@@ -1009,6 +986,8 @@
        own rows: it is the first thing anyone sees when the site loads. */
     if (A.shelfById('audio')) plan.push({ key: 'audio', title: s('audio'), more: '#/shelf/audio', lazy: function () { return audioFront; }, curated: true });
     plan.push({ key: 'legends', title: s('legends'), lazy: loadLegends, curated: true });
+    var checkedClassics = (A.state.verifiedEditions || []).filter(function(b) { return !b.ar && A.isReadable(b); });
+    var classicsRow = checkedClassics.length ? {key:'checked-classics',title:isAr2() ? 'روايات عالمية كلاسيكية' : 'Classic world novels',books:checkedClassics,curated:true} : null;
     var prog = U.progressOf ? null : null;
     var progress = window.RSMnf._util.progressOf;
     var all = (function () {
@@ -1108,20 +1087,25 @@
     loadHome().then(function (feed) {
       if (!rows.isConnected) return;
       var curated = (feed.rows || []).filter(function (r) {
-        return r && r.id !== 'curated-legends' && r.items && r.items.length && (r.curated || String(r.id).indexOf('curated-') === 0);
+        return r && r.id !== 'curated-legends' && r.items && r.items.length && (r.curated || /^(curated-|novel-)/.test(String(r.id)));
       }).map(function (r) {
         return { key: r.id, title: I.getLang() === 'ar' ? (r.ar || r.en) : (r.en || r.ar),
           blurb: I.getLang() === 'ar' ? SHELF_BLURB[r.id] || '' : '', curated: true,
           lazy: function () { return curatedBooks(r.items); }, more: '#/shelf/' + encodeURIComponent(r.id) };
       });
-      plan.slice(0, curatedAt).concat(curated, plan.slice(curatedAt)).forEach(function (item) {
+      var genreOrder = ['novel-action','novel-mystery','novel-thriller','novel-fantasy','novel-adventure','novel-scifi'];
+      var novels = genreOrder.map(function (id) { return curated.find(function (r) { return r.key === id; }); }).filter(Boolean);
+      var other = curated.filter(function (r) { return genreOrder.indexOf(r.key) < 0; });
+      if (classicsRow && !other.some(function (r) { return r.title === classicsRow.title; })) other.unshift(classicsRow);
+      var split = plan.findIndex(function (r) { return r.key === 'legends'; }) + 1;
+      plan.slice(0, split).concat(novels, plan.slice(split, curatedAt), other, plan.slice(curatedAt)).forEach(function (item) {
         var shell = U.rowShell(item.title, { more: item.more, blurb: item.blurb });
         shell.sec.dataset.rowId = item.key;
         rows.insertBefore(shell.sec, sentinel);
         function paint(books) {
           if (!shell.sec.isConnected) return;
           books = (books || []).filter(function (b) { return A.isReadable(b) || b.playable && b.lang === 'ar'; });
-          if (!books.length) { shell.sec.remove(); return; }
+          if (!books.length || (books.length < 5 && item.key !== 'legends' && !item.personal)) { shell.sec.remove(); return; }
           U.fillRow(shell.scroller, item.curated ? books : balanced(books, { want: item.limit || 18, tally: pageAuthors, personal: item.personal }),
             { strict: item.strict, preserve: item.curated });
         }
@@ -1155,7 +1139,7 @@
     if (legendsCache) return legendsCache;
     legendsCache = loadHome().then(function (feed) {
       var row = (feed.rows || []).find(function (r) { return r.id === 'curated-legends'; });
-      var vetted = (A.state.verifiedEditions || []).filter(A.isReadable);
+      var vetted = (A.state.verifiedEditions || []).filter(function (b) { return b.ar && A.isReadable(b); });
       if (row && row.items && row.items.length && row.rightsReviewed === true) return curatedBooks(row.items).then(function (books) { return vetted.concat(books.filter(function (b) { return !vetted.some(function (x) { return x.id === b.id; }); })); });
       return vetted;
     }).catch(function () { return []; });
@@ -1526,21 +1510,7 @@
       cells.genre[1].textContent = genreOf(b);
       /* Page count is often missing from item metadata, so fall back to the
          IIIF manifest the reader itself uses. */
-      function pageCount(x) {
-        return U.iaMeta(x.ident || x.id).then(function (m) {
-          if (m && m.pages > 1) return m.pages;
-          return fetch('https://iiif.archive.org/iiif/3/' + encodeURIComponent(x.ident || x.id) + '/manifest.json', { cache: 'force-cache' })
-            .then(function (r) { return r.json(); })
-            .then(function (mf) {
-              var n = 0;
-              try {
-                n = (mf.items || []).length || ((mf.sequences || [])[0] || {}).canvases.length || 0;
-              } catch (e) { n = 0; }
-              return n;
-            })
-            .catch(function () { return 0; });
-        });
-      }
+      function pageCount(x) { return Promise.resolve(Number(x.pages || x.imagecount || 0)); }
       [book, b].forEach(function (x, i) {
         var t = titleOf(x);
         U.iaMeta(x.ident || x.id).then(function (m) {
@@ -2068,7 +2038,7 @@
     select(s('cat'), catOptions, function (v) { st.cat = v; run(); }, st.cat);
     select(s('lang'), [[s('lang') + ': ' + s('all'), ''], [s('arabic'), 'ar'], [s('english'), 'en']], function (v) { st.lang = v; run(); }, st.lang);
     select(isAr() ? 'العمر' : 'Age', [[isAr() ? 'العمر: الكل' : 'Age: all', ''], [isAr() ? 'أطفال' : 'Children', 'kids'], [isAr() ? 'غير محدد' : 'Unlabelled', 'unknown']], function (v) { st.age = v; run(); }, st.age);
-    select(s('status'), [[s('status') + ': ' + s('all'), ''], [s('free'), 'free'], [isAr() ? 'مسموع' : 'Audio', 'audio'], [s('metaOnly'), 'meta']], function (v) { st.status = v; run(); }, st.status);
+    select(s('status'), [[s('status') + ': ' + s('all'), ''], [isAr() ? 'كتب للقراءة' : 'Books to read', 'free'], [isAr() ? 'مسموع' : 'Audio', 'audio']], function (v) { st.status = v; run(); }, st.status);
     select(isAr() ? 'ترتيب' : 'Sort', [[isAr() ? 'الأدق أولاً' : 'Relevance', 'rel'], [isAr() ? 'الأكثر قراءة' : 'Most read', 'popular'], [isAr() ? 'حسب العنوان' : 'Title', 'title'], [isAr() ? 'حسب المؤلف' : 'Author', 'author']], function (v) { st.sort = v; run(); }, st.sort);
     wrap.appendChild(filters);
 
@@ -2077,21 +2047,6 @@
     var grid = el('div', 'nf-results');
     wrap.appendChild(grid);
 
-    var liveHead = el('div', 'nf-row-head');
-    liveHead.style.marginTop = '26px';
-    liveHead.appendChild(el('h2', null, isAr() ? 'من الأرشيف مباشرة' : 'Straight from the archive'));
-    var liveTag = el('span', 'nf-pill is-ok', isAr() ? 'لايف' : 'live');
-    liveHead.appendChild(liveTag);
-    wrap.appendChild(liveHead);
-    var liveNote = el('p', 'nf-note', isAr() ? 'نتائج من archive.org لكل ما ليس فالفهرس المفتحي.' : 'archive.org results for everything outside the local index.');
-    wrap.appendChild(liveNote);
-    var liveGrid = el('div', 'nf-results');
-    wrap.appendChild(liveGrid);
-    var liveMore = el('button', 'nf-btn is-ghost', isAr() ? 'المزيد' : 'More');
-    liveMore.type = 'button';
-    liveMore.style.marginTop = '16px';
-    liveMore.hidden = true;
-    wrap.appendChild(liveMore);
     main.appendChild(wrap);
 
     function isAr() { return I.getLang() === 'ar'; }
@@ -2132,8 +2087,6 @@
         count.textContent = '';
         grid.innerHTML = '';
         suggest.hidden = true;
-        liveGrid.innerHTML = '';
-        liveMore.hidden = true;
         return;
       }
       count.textContent = s('searching');
@@ -2157,8 +2110,8 @@
         if (seq !== st.seq) return;
         var kept = hits.filter(keep);
         (A.state.verifiedEditions || []).forEach(function (b) {
-          if (C.norm(b.title + ' ' + b.author).indexOf(needle) < 0) return;
-          var e=[b.title,b.author,b.id,1,'a',0,'',0,'',0,1]; if (keep(e)) kept.push(e);
+          if (C.norm(b.title + ' ' + b.author + ' ' + (b.desc || '') + ' ' + (b.genres || []).join(' ')).indexOf(needle) < 0) return;
+          var e=[b.title,b.author,b.id,1,b.ar?'a':'e',0,'',0,'',0,1]; if (keep(e)) kept.push(e);
         });
         /* One wrong letter: widen to one-edit matches before saying nothing. */
         if (kept.length < 6) {
@@ -2199,10 +2152,9 @@
            measured this cover as blank, so the card draws its typographic cover
            and never requests the image. Eight-field entries behave as before. */
         var blank = e[8] === 'b';
-        frag.appendChild(U.nfCard({ id: e[2], ident: e[2], src: 'ia', title: e[0], author: e[1], _lite: true, _rd: e[3] !== 0, _rightsVerified: e[10] === 1, blank: blank, hasText: e[9] === 1, playable: String(e[2]).indexOf('ia-audio:') === 0 }));
+        frag.appendChild(U.nfCard((A.state.verifiedEditions || []).find(function(b){return b.id===e[2];}) || { id: e[2], ident: e[2], src: 'ia', title: e[0], author: e[1], _lite: true, _rd: e[3] !== 0, _rightsVerified: e[10] === 1, blank: blank, hasText: e[9] === 1, playable: String(e[2]).indexOf('ia-audio:') === 0 }));
       });
       grid.appendChild(frag);
-      liveGrid.replaceChildren(); liveMore.hidden = true; liveNote.hidden = true;
     }
 
     var timer = null;
