@@ -522,3 +522,17 @@ a:focus-visible, button:focus-visible, [tabindex]:focus-visible, input:focus-vis
 .nf-rating-clear { background:none; border:0; color:var(--muted); font:inherit; font-size:.75rem; text-decoration:underline; cursor:pointer; }
 .nf-card-rating { color:var(--accent); }
 .nf-card-duration { direction:ltr; font-variant-numeric:tabular-nums; text-align:end; }
+
+/* Public library palette. Light mode keeps its existing contrast. */
+html:not([data-theme="light"]) {
+  --bg: #0B0D12;
+  --panel: #141821;
+  --accent: #D4AF37;
+  --nf-crimson: #E50914;
+}
+.nf-btn.is-primary { background: var(--nf-crimson, #b30d19); color: #fff; }
+.nf-btn.is-primary:hover { background:#be0913; color:#fff; }
+html:not([data-theme="light"]) .site-header { background:rgba(11,13,18,.84); backdrop-filter:blur(16px) saturate(1.2); }
+.nf-card-art,.nf-title-art,.shelf-art { aspect-ratio:2 / 3; }
+@media (hover:hover) and (pointer:fine) { .nf-card:hover .nf-card-art { transform:scale(1.05); } }
+@media (prefers-reduced-motion:reduce) { .nf-card:hover .nf-card-art { transform:none; } }
