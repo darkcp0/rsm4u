@@ -134,6 +134,7 @@ const GENRE_SHELVES = ['religion', 'medicine', 'novels', 'stories', 'history', '
    substring rules) keeps the old first-match behaviour. */
 function shelfOf(b) {
   if (b.src === 'aco') return 'aco';
+  if (b.src === 'ia-fiction') return 'novels';
   if (b.audio) return 'audio';
   if (b.law) return 'morocco-law';
   if (b.comic) return 'comics';
@@ -548,7 +549,6 @@ const ACO_PATH = (() => {
       } catch (e) {}
     }
     if (best) return path.join(DATA, best);
-    if (existsSync(direct)) return direct;
   } catch (e) {}
   return direct;
 })();
@@ -593,6 +593,94 @@ async function loadAcoItems(today) {
   }
   if (out.length) log('aco volumes', out.length, 'readable on demand,',
     out.reduce((n, b) => n + b.pages, 0), 'pages behind them');
+  return out;
+}
+
+/* ---------- archive.org fiction that cleared the verifier ----------
+
+   scripts/archive-fiction.py walks the archive's fiction by download count and
+   keeps only the items that clear both conditions: the author's death year
+   confirmed by a second source, and the item's own metadata naming no
+   translator, editor or adapter. The file holds one wave; a later wave adds to
+   it rather than replacing it, so what has shipped stays shipped. */
+const IA_FICTION_PATH = path.join(DATA, 'archive-fiction.json');
+async function loadArchiveFiction(today) {
+  if (!existsSync(IA_FICTION_PATH)) return [];
+  let store = null;
+  try {
+    store = JSON.parse(await readFile(IA_FICTION_PATH, 'utf8'));
+  } catch (e) {
+    log('archive fiction store unreadable', e.message);
+    return [];
+  }
+  const out = [];
+  for (const v of (store && store.items) || []) {
+    if (!v || !v.ident || !v.title) continue;
+    out.push({
+      id: v.id || 'ia:' + v.ident,
+      src: 'ia-fiction',
+      ident: v.ident,
+      title: v.title,
+      author: v.author || '',
+      year: v.year || null,
+      lang: v.lang === 'en' ? 'en' : (v.lang === 'ar' ? 'ar' : (v.lang || 'other')),
+      ar: v.lang === 'ar',
+      fmt: v.fmt || '',
+      downloads: v.downloads || 0,
+      iaRights: v.rights,
+      verified: true,
+      genres: [],
+      added: today,
+    });
+  }
+  if (out.length) log('archive fiction', out.length, 'verified novels in this wave');
+  return out;
+}
+
+/* ---------- the owner's own Telegram channel ----------
+
+   The channel is his publishing tool: a post becomes a record. scripts/tg-sync.mjs
+   drains the bot's updates, downloads the post's file and image once, and keeps an
+   import log keyed by post id. A post he marked as a modern commercial edition is
+   flagged rather than published, and waits for a person to decide. */
+const TG_OWN_PATH = path.join(DATA, 'tg-own.json');
+async function loadOwnChannel(today) {
+  if (!existsSync(TG_OWN_PATH)) return [];
+  let store = null;
+  try {
+    store = JSON.parse(await readFile(TG_OWN_PATH, 'utf8'));
+  } catch (e) {
+    log('own channel store unreadable', e.message);
+    return [];
+  }
+  const out = [];
+  let flagged = 0;
+  for (const p of (store && store.posts) || []) {
+    if (!p || !p.post_id || !p.title) continue;
+    if (p.flagged) { flagged++; continue; }
+    out.push({
+      id: 'tg-own:' + p.post_id,
+      src: 'tg-own',
+      ident: null,
+      title: p.title,
+      author: p.author || '',
+      desc: p.description || undefined,
+      descSrc: p.descSrc || undefined,
+      cover: p.cover || undefined,
+      file: p.file || undefined,
+      year: (String(p.date || '').match(/\d{4}/) || [null])[0],
+      lang: /[\u0600-\u06ff]/.test(String(p.title)) ? 'ar' : 'other',
+      ar: /[\u0600-\u06ff]/.test(String(p.title)),
+      metaOnly: !p.file,
+      postUrl: p.post_url,
+      tgOwn: { post_id: p.post_id, url: p.post_url },
+      verified: true,
+      downloads: 0,
+      genres: [],
+      added: today,
+    });
+  }
+  if (out.length || flagged) log('own channel', out.length, 'posts in the catalogue,', flagged, 'flagged for a decision');
   return out;
 }
 
@@ -1267,6 +1355,28 @@ async function main() {
     }
   }
 
+  /* --- his own channel: the posts he published himself --- */
+  const ownPosts = await loadOwnChannel(today);
+  if (ownPosts.length) {
+    const seenOwn = new Set(items.map((b) => b.id));
+    for (const b of ownPosts) {
+      if (seenOwn.has(b.id)) continue;
+      items.push(b);
+      seenOwn.add(b.id);
+    }
+  }
+
+  /* --- archive.org fiction that cleared the verifier --- */
+  const iaFiction = await loadArchiveFiction(today);
+  if (iaFiction.length) {
+    const seenIa = new Set(items.map((b) => b.id));
+    for (const b of iaFiction) {
+      if (seenIa.has(b.id)) continue;
+      items.push(b);
+      seenIa.add(b.id);
+    }
+  }
+
   /* --- the user's Telegram channel: books only, metadata-only, real covers --- */
   const tgItems = await loadTelegramItems(today);
   const tgIds = new Set(items.map((b) => b.id));
@@ -1465,6 +1575,24 @@ async function main() {
         status: 'pd',
         evidence: `${String(c.evidence).slice(0, 160)}; edition credits checked in Gutenberg's RDF catalogue: no translator, editor or adapter named`,
       };
+    }
+    if (b.src === 'tg-own') {
+      /* Published by the site's owner in his own channel, on his instruction. That
+         is a publication decision, not a licence, and the evidence line says so
+         rather than dressing it up as public domain. */
+      const t = b.tgOwn || {};
+      return {
+        status: 'licensed',
+        evidence: `Published by the site's owner in his own channel @EncyclopediaofSDB (post ${t.post_id || '?'}${t.url ? ', ' + t.url : ''}); the site publishes it on his instruction, not under a public-domain or open licence`,
+      };
+    }
+    if (b.src === 'ia-fiction') {
+      /* The item's own record gave the author's life span and a second source
+         agreed on the death year; the same record named no translator, editor
+         or adapter. scripts/archive-fiction.py only writes a cleared item. */
+      const r = b.iaRights;
+      if (r && r.status === 'pd' && r.evidence) return { status: 'pd', evidence: String(r.evidence).slice(0, 420) };
+      return null;
     }
     if (b.src === 'aco') {
       /* The volume's own record gave the author's life span, and a second source
