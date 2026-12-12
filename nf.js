@@ -1006,9 +1006,15 @@
         title: shelfLabel(id),
         blurb: SHELF_BLURB[id] || '',
         more: '#/shelf/' + encodeURIComponent(id),
+        /* The build already picks verified items per shelf into data/home.json;
+           that list is what the row shows. Falling back to the shelf's first
+           shard only happens when the build has no row for it yet. */
         lazy: function () {
-          return A.loadRange(shelf, 0, 60).then(function (rows) {
-            return (rows || []).filter(function (b) { return A.isReadable(b) || (b.src === 'aco' && b.iiif && b.iiif.n > 0); });
+          return shelfBooks(id, 60).then(function (books) {
+            if (books && books.length) return books;
+            return A.loadRange(shelf, 0, 60).then(function (rows) {
+              return (rows || []).filter(function (b) { return A.isReadable(b); });
+            });
           });
         },
       });
