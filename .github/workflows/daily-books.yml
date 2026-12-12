@@ -80,6 +80,16 @@ jobs:
           echo "imported $n export(s)"
           wc -c data/telegram.json || true
 
+      - name: Measure covers
+        # Blank and flat covers are rejected here, where the bytes can be read.
+        # The browser cannot do it: archive covers arrive without CORS headers,
+        # so a canvas read throws and the card keeps a white rectangle. The
+        # verdict goes into data/cover-flags.json and the build marks the record
+        # with blank: true so the site can draw its typographic cover instead.
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 scripts/covers.py --root . --limit 15000
+
       - name: Build the sharded catalogue
         # auto = full when data/manifest.json is missing, else incremental.
         run: node daily.mjs --root . --mode "${{ github.event.inputs.mode || 'auto' }}" --target 205000 --new 12000
