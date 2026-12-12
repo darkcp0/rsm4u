@@ -377,6 +377,27 @@
   }
 
   /* Fill a row's scroller once its items are known. */
+  /* A row of two or three covers leaves a dead band across the page. A row
+     that cannot fill the width either grows its cards (personal rows, where
+     every item matters) or is dropped (a catalogue row the reader can reach
+     from its own page). */
+  var SPARSE_MIN = 5;
+  var PERSONAL_ROWS = { 'متابعة القراءة': 1, 'قائمتي': 1, 'Continue': 1, 'My List': 1, 'سجل القراءة': 1, 'Reading history': 1 };
+  function markSparse(scroller, n) {
+    var host = scroller.closest ? scroller.closest('.nf-row') : null;
+    if (!host) return;
+    var personal = false;
+    var h = host.querySelector('h2');
+    if (h) {
+      var t = String(h.textContent || '').trim();
+      personal = Object.keys(PERSONAL_ROWS).some(function (k) { return t.indexOf(k) === 0; });
+    }
+    if (n >= SPARSE_MIN) { host.classList.remove('is-sparse'); return; }
+    if (!personal) { host.remove(); return; }
+    host.classList.add('is-sparse');
+    host.style.setProperty('--sparse', String(Math.max(2, n)));
+  }
+
   function fillRow(scroller, books, opts) {
     opts = opts || {};
     var list = (books || []).filter(function (b) { return b && b.id; });
@@ -386,6 +407,7 @@
       var frag = document.createDocumentFragment();
       list.forEach(function (b) { frag.appendChild(nfCard(b, opts)); });
       scroller.appendChild(frag);
+      markSparse(scroller, list.length);
       return;
     }
     /* A curated row is only painted once its covers are known to load, so it
@@ -398,6 +420,7 @@
       var frag = document.createDocumentFragment();
       good.forEach(function (b) { frag.appendChild(nfCard(b, opts)); });
       scroller.appendChild(frag);
+      markSparse(scroller, good.length);
     });
   }
 
@@ -876,15 +899,17 @@
     var vw = window.innerWidth, vh = window.innerHeight;
     var top = r.top + window.scrollY - 10;
     if (r.top + h > vh - 8) top = Math.max(8 + window.scrollY, r.bottom + window.scrollY - h);
+    /* Beside the card, not over it: the cover the reader is pointing at stays
+       visible while the panel opens next to it. */
+    var gap = 14;
     var left;
-    if (document.documentElement.getAttribute('dir') === 'rtl') {
-      left = r.right - w;
-      if (left < 8) left = 8;
-    } else {
-      left = r.left;
-      if (left + w > vw - 8) left = vw - w - 8;
-      if (left < 8) left = 8;
-    }
+    var rtl = document.documentElement.getAttribute('dir') === 'rtl';
+    var spaceLeft = r.left - gap - 8;
+    var spaceRight = vw - r.right - gap - 8;
+    if (rtl) left = spaceLeft >= w ? r.left - gap - w : (spaceRight >= w ? r.right + gap : Math.max(8, vw - w - 8));
+    else left = spaceRight >= w ? r.right + gap : (spaceLeft >= w ? r.left - gap - w : Math.max(8, vw - w - 8));
+    if (left < 8) left = 8;
+    if (left + w > vw - 8) left = Math.max(8, vw - w - 8);
     popEl.style.top = top + 'px';
     popEl.style.left = left + 'px';
     popEl.style.right = 'auto';

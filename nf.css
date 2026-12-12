@@ -402,3 +402,14 @@ html[data-theme="light"] .nf-title-hero::before {
   .nf-cmp-row { grid-template-columns: 72px 1fr 1fr; gap: 8px; font-size: 12px; }
   .nf-cmp-art { width: 104px; }
 }
+
+/* ---------- sparse rows fill the width instead of leaving a dead band ---------- */
+.nf-row.is-sparse .nf-scroller {
+  display: grid; grid-auto-flow: column;
+  grid-auto-columns: minmax(150px, 1fr); gap: 12px; overflow: visible; scroll-snap-type: none;
+}
+.nf-row.is-sparse .nf-card { width: 100%; }
+.nf-row.is-sparse .nf-arrow { display: none; }
+@media (max-width: 700px) {
+  .nf-row.is-sparse .nf-scroller { grid-auto-columns: minmax(120px, 1fr); }
+}
