@@ -75,6 +75,7 @@
 
 <script src="rights.js"></script>
 <script src="i18n.js"></script>
+<script src="catalog.js"></script>
 <script src="library.js"></script>
 <script>
 (function () {
@@ -264,10 +265,29 @@
       '" target="_blank" rel="noopener">' + t('reader.iaPage') + '</a></p>');
   }
 
+  /* The catalogue is sharded: the id index says where the book sits, then one
+     shard carries its record. Nothing else is downloaded. */
+  function lookupBook(bookId) {
+    var C = window.RSMcat;
+    if (!C) return Promise.reject(new Error('missing'));
+    return fetch(C.idxName(bookId), { cache: 'force-cache' })
+      .then(function (r) { if (!r.ok) throw new Error('no-index'); return r.json(); })
+      .then(function (map) {
+        var abs = map[bookId];
+        if (abs === undefined) throw new Error('missing');
+        var shard = C.shardIndex(abs);
+        return fetch('data/s/' + ('000' + shard).slice(-4) + '.json', { cache: 'force-cache' })
+          .then(function (r) { return r.json(); })
+          .then(function (rows) {
+            var b = rows[abs - shard * C.SHARD_SIZE];
+            if (!b) throw new Error('missing');
+            return b;
+          });
+      });
+  }
+
   function openPublic() {
-    fetch('books.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (data) {
-      var b = data.books && data.books[id];
-      if (!b) throw new Error('missing');
+    lookupBook(id).then(function (b) {
       book = b;
       setTitle(cleanTitle(b.title), cleanTitle(b.author || ''));
       document.getElementById('back-link').href = 'index.html#/book/' + encodeURIComponent(id);
