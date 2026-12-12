@@ -286,7 +286,9 @@ html[data-theme="light"] .nf-title-hero::before {
 
 /* ---------- mobile ---------- */
 @media (max-width: 700px) {
-  .nf-hero { min-height: 74vh; align-items: flex-end; }
+  /* 74vh left no room for a row on a phone; a shorter band shows the hero
+     and the first row of covers at the same time. */
+  .nf-hero { min-height: clamp(300px, 44vh, 430px); align-items: flex-end; }
   .nf-hero-inner { flex-direction: column-reverse; align-items: flex-start; }
   .nf-hero-poster { width: 92px; }
   .nf-hero h1 { font-size: clamp(24px, 8vw, 34px); }
