@@ -861,22 +861,44 @@
 
   /* ---------- page filters (contrast, sharpen, noise) ---------- */
   var FILT = 'rsm4u.reader.filters';
-  var filterState = { preset: 'none', brightness: 100, contrast: 100 };
+  /* Independent toggles, so a scanned manga page can be sharpened and denoised
+     at once instead of picking one preset. */
+  var filterState = { contrastOn: false, sharp: false, smooth: false, brightness: 100, contrast: 100 };
   try {
     var savedF = JSON.parse(localStorage.getItem(FILT) || 'null');
-    if (savedF) filterState = savedF;
+    if (savedF) {
+      filterState.brightness = savedF.brightness || 100;
+      filterState.contrast = savedF.contrast || 100;
+      if (typeof savedF.contrastOn === 'boolean') {
+        filterState.contrastOn = savedF.contrastOn;
+        filterState.sharp = !!savedF.sharp;
+        filterState.smooth = !!savedF.smooth;
+      } else if (savedF.preset && savedF.preset !== 'none') {
+        /* settings saved by the old single-preset bar */
+        filterState.contrastOn = savedF.preset === 'contrast';
+        filterState.sharp = savedF.preset === 'sharp';
+        filterState.smooth = savedF.preset === 'smooth';
+      }
+    }
   } catch (e) {}
 
   function filterCss() {
     var parts = [];
     var c = filterState.contrast;
     var b = filterState.brightness;
-    if (filterState.preset === 'contrast') { c = Math.max(c, 145); b = Math.min(b, 108); }
-    if (filterState.preset === 'smooth') parts.push('blur(0.35px)');
+    if (filterState.contrastOn) { c = Math.max(c, 145); b = Math.min(b, 108); }
+    if (filterState.smooth) parts.push('blur(0.35px)');
     if (c !== 100) parts.push('contrast(' + (c / 100).toFixed(2) + ')');
     if (b !== 100) parts.push('brightness(' + (b / 100).toFixed(2) + ')');
-    if (filterState.preset === 'sharp') parts.push('url(#nf-sharpen)');
+    if (filterState.sharp) parts.push('url(#nf-sharpen)');
     return parts.join(' ') || 'none';
+  }
+  function filterOn(f) {
+    if (f === 'none') return !filterState.contrastOn && !filterState.sharp && !filterState.smooth;
+    if (f === 'contrast') return filterState.contrastOn;
+    if (f === 'sharp') return filterState.sharp;
+    if (f === 'smooth') return filterState.smooth;
+    return false;
   }
 
   function applyFilters() {
@@ -885,7 +907,8 @@
       n.style.filter = css;
     });
     Array.prototype.forEach.call(document.querySelectorAll('#filterbar [data-f]'), function (b) {
-      b.classList.toggle('is-on', b.getAttribute('data-f') === filterState.preset);
+      b.classList.toggle('is-on', filterOn(b.getAttribute('data-f')));
+      b.setAttribute('aria-pressed', filterOn(b.getAttribute('data-f')) ? 'true' : 'false');
     });
     try { localStorage.setItem(FILT, JSON.stringify(filterState)); } catch (e) {}
   }
@@ -897,7 +920,19 @@
   });
   Array.prototype.forEach.call(document.querySelectorAll('#filterbar [data-f]'), function (b) {
     b.addEventListener('click', function () {
-      filterState.preset = b.getAttribute('data-f');
+      var f = b.getAttribute('data-f');
+      if (f === 'none') {
+        filterState.contrastOn = false; filterState.sharp = false; filterState.smooth = false;
+        filterState.brightness = 100; filterState.contrast = 100;
+        document.getElementById('f-bright').value = 100;
+        document.getElementById('f-contrast').value = 100;
+      } else if (f === 'contrast') {
+        filterState.contrastOn = !filterState.contrastOn;
+      } else if (f === 'sharp') {
+        filterState.sharp = !filterState.sharp;
+      } else if (f === 'smooth') {
+        filterState.smooth = !filterState.smooth;
+      }
       applyFilters();
     });
   });
