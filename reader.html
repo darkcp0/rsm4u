@@ -80,6 +80,14 @@
     justify-content: center; padding: 8px 12px; background: rgba(11,12,16,.97); border-bottom: 1px solid rgba(255,255,255,.09); }
   .filterbar .btn.is-on { background: #f2b23f; color: #1a1206; }
   .embednote a { color: #f2b23f; text-decoration: underline; }
+
+  /* one visual system in the reader chrome: same radii, same focus ring */
+  .btn { transition: background .16s ease, border-color .16s ease, color .16s ease; }
+  .btn:focus-visible, input:focus-visible, button:focus-visible { outline: 2px solid #f2b23f; outline-offset: 2px; }
+  .bar { box-shadow: 0 6px 20px rgba(0,0,0,.35); }
+  .filterbar { box-shadow: 0 6px 18px rgba(0,0,0,.28); }
+  .pager { box-shadow: 0 -8px 24px rgba(0,0,0,.4); }
+  .pos { font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body>
