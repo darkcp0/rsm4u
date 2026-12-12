@@ -587,13 +587,22 @@
     var have = {}, tally = { ar: 0, en: 0 };
     base.forEach(function (b) { have[b.id] = 1; tally[isArabicTitle(b.title) ? 'ar' : 'en'] += 1; });
     var lang = tally.ar >= tally.en ? 'ar' : 'en';
-    var probes = base.slice(0, 3).map(function (b) {
+    var probes = base.slice(0, 6).map(function (b) {
       return (A && A.resolveBook) ? A.resolveBook(b.id).catch(function () { return null; }) : Promise.resolve(null);
     });
     return Promise.all(probes).then(function (recs) {
-      var shelfId = '';
-      recs.forEach(function (r) { if (!shelfId && r && r.genres && r.genres[0]) shelfId = r.genres[0]; });
-      if (!shelfId) return base;
+      /* The shelf the row mostly belongs to, not the first book's shelf: a row
+         of novels must not be topped up from a religious-scans shelf because
+         one of its books happens to sit there. A mixed row with no clear
+         majority stays short. */
+      var genreCount = {}, shelfId = '', best = 0;
+      recs.forEach(function (r) {
+        var g = r && r.genres && r.genres[0];
+        if (!g) return;
+        genreCount[g] = (genreCount[g] || 0) + 1;
+        if (genreCount[g] > best) { best = genreCount[g]; shelfId = g; }
+      });
+      if (!shelfId || best < 2) return base;
       return shelfBooks(shelfId, 60).then(function (pool) {
         var out = base.slice();
         (pool || []).forEach(function (b) {
