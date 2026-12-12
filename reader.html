@@ -147,8 +147,15 @@
       setTitle(b.title, b.author || '');
       document.getElementById('back-link').href = 'index.html#/book/' + encodeURIComponent(id);
       /* The Internet Archive metadata call gives the page count. */
+      /* Show page 1 immediately; the page count arrives in parallel. */
+      total = cachedPages(b.id || b.ident) || 999;
+      show(0);
       return discoverPages(b);
-    }).then(function () { show(0); })
+    }).then(function () {
+      document.getElementById('prev').disabled = page === 0;
+      document.getElementById('next').disabled = page >= total - 1;
+      posEl.textContent = (page + 1) + ' / ' + total;
+    })
       .catch(function () {
         fail('<p>' + t('reader.failed') + '</p><p>' + t('reader.failedHint') + '</p>' +
           '<p><a href="https://archive.org/details/' + encodeURIComponent(id) + '" target="_blank" rel="noopener">' + t('reader.iaPage') + '</a></p>');
