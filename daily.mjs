@@ -22,8 +22,8 @@
 
    Usage: node daily.mjs [--root .] [--target 100000] [--new 400] [--mode auto]
 */
-import { readFile, writeFile, mkdir, readdir, readdirSync, rm, rename } from 'node:fs/promises';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFile, writeFile, mkdir, readdir, rm, rename } from 'node:fs/promises';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 /* Shelf classification lives in its own module so the rules can be read and
