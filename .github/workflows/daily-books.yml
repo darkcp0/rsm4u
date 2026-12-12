@@ -15,14 +15,14 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Rebuild the catalogue from the Internet Archive and Open Library
-        run: node scripts/scripts/daily.mjs --root . --target 2000 --new 60
+      - name: Rebuild the Arabic catalogue from the Internet Archive
+        run: node daily.mjs --root . --target 2500 --new 60
       - name: Commit the new catalogue
         run: |
           git config user.name "RSM4U catalogue bot"
