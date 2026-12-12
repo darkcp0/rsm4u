@@ -190,7 +190,12 @@ def main():
         for name in sorted(os.listdir(covers_dir)):
             if name.startswith('.') or not name.lower().endswith(('.jpg', '.jpeg', '.png', '.webp')):
                 continue
-            rid = by_cover.get(name, name)
+            # Only the channel covers are mapped to records here; the Open
+            # Library covers are measured by scripts/olcovers.py when they are
+            # fetched, so this pass leaves them alone.
+            rid = by_cover.get(name)
+            if not rid:
+                continue
             if not a.refresh and flags.get(rid, {}).get('s') in ('ok', 'blank'):
                 continue
             v = check_file(os.path.join(covers_dir, name))
