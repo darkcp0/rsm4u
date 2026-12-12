@@ -228,6 +228,9 @@
       if (step === 1 && book.src !== 'o' && id) { img.src = firstPage(id); return; }
       fallback();
     }
+    /* Live archive results are scanned texts by definition, so their first
+       page is a better cover than a "no preview" stub we cannot detect. */
+    if (book.preferPage && id) { step = 1; img.src = firstPage(id); box.appendChild(img); return box; }
     if (!cover) { next(); box.appendChild(img); return box; }
     img.src = cover;
     box.appendChild(img);
@@ -1339,7 +1342,7 @@
         var docs = (d && d.response && d.response.docs) || [];
         if (reset) liveGrid.innerHTML = '';
         docs.forEach(function (doc) {
-          var book = { id: doc.identifier, ident: doc.identifier, src: 'ia', title: doc.title || doc.identifier, author: Array.isArray(doc.creator) ? doc.creator[0] : (doc.creator || '') };
+          var book = { id: doc.identifier, ident: doc.identifier, src: 'ia', preferPage: true, title: doc.title || doc.identifier, author: Array.isArray(doc.creator) ? doc.creator[0] : (doc.creator || '') };
           liveGrid.appendChild(U.nfCard(book));
         });
         if (!docs.length && reset) liveGrid.innerHTML = '<p class="nf-note">' + s('noResults') + '</p>';
