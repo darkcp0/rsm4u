@@ -108,8 +108,34 @@
   }
 
   /* ---------- cards ---------- */
+  /* Cards use the Internet Archive's fast thumbnail service; the page image
+     is kept for the hero and the reader. */
   function coverFor(b) {
+    if (b && b.src === 'ia' && b.ident) return 'https://archive.org/services/img/' + b.ident;
     return b.cover || b.olCover || '';
+  }
+
+  /* Never leave a blank card: if the image has not arrived in time, draw one. */
+  function paintArt(art, b) {
+    var cover = coverFor(b);
+    var done = false;
+    function fallback() {
+      if (done) return;
+      done = true;
+      var old = art.querySelector('img');
+      if (old) old.remove();
+      if (!art.querySelector('.card-fallback')) art.appendChild(fallbackArt(b));
+    }
+    if (!cover) { fallback(); return; }
+    var img = document.createElement('img');
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.alt = '';
+    img.addEventListener('load', function () { done = true; });
+    img.addEventListener('error', fallback);
+    img.src = cover;
+    art.appendChild(img);
+    setTimeout(function () { if (!done && (!img.complete || !img.naturalWidth)) fallback(); }, 6000);
   }
 
   function card(b, opts) {
@@ -122,20 +148,7 @@
     else if (isReadable(b)) { badge.textContent = t('badge.read'); }
     else { badge.textContent = t('badge.info'); badge.classList.add('is-info'); }
     art.appendChild(badge);
-    var cover = coverFor(b);
-    if (cover) {
-      var img = document.createElement('img');
-      img.loading = 'lazy';
-      img.alt = '';
-      img.src = cover;
-      img.addEventListener('error', function () {
-        img.remove();
-        art.appendChild(fallbackArt(b));
-      });
-      art.appendChild(img);
-    } else {
-      art.appendChild(fallbackArt(b));
-    }
+    paintArt(art, b);
     a.appendChild(art);
     a.appendChild(el('div', 'card-title', I.field(b, 'title')));
     a.appendChild(el('div', 'card-sub', b.author || ''));
@@ -144,6 +157,15 @@
 
   function fallbackArt(b) {
     var wrap = el('div', 'card-fallback');
+    try {
+      var img = document.createElement('img');
+      img.src = (window.RSM4Ulib && RSM4Ulib.generatedCover)
+        ? RSM4Ulib.generatedCover(I.field(b, 'title'), b.author)
+        : '';
+      img.alt = '';
+      img.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover';
+      if (img.src) wrap.appendChild(img);
+    } catch (e) {}
     wrap.appendChild(el('strong', null, I.field(b, 'title')));
     if (b.author) wrap.appendChild(el('span', null, b.author));
     return wrap;
@@ -314,7 +336,7 @@
     var currentList = [];
     var shown = 0;
     function paintMore() {
-      var next = currentList.slice(shown, shown + 90);
+      var next = currentList.slice(shown, shown + 60);
       next.forEach(function (b) { grid.appendChild(card(b)); });
       shown += next.length;
       moreBtn.hidden = shown >= currentList.length;
