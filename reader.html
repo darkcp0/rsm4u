@@ -78,7 +78,7 @@
   .fontctl { display: inline-flex; gap: 4px; }
   .filterbar { position: sticky; top: 44px; z-index: 25; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
     justify-content: center; padding: 8px 12px; background: rgba(11,12,16,.97); border-bottom: 1px solid rgba(255,255,255,.09); }
-  .filterbar .btn.is-on { background: #f2b23f; color: #1a1206; }
+  .filterbar .btn.is-on, .bar .btn.is-on { background: #f2b23f; color: #1a1206; }
   .embednote a { color: #f2b23f; text-decoration: underline; }
 
   /* one visual system in the reader chrome: same radii, same focus ring */
@@ -126,6 +126,8 @@
     <button class="btn" id="filters" type="button" title="فلاتر الصفحة">🎛 فلاتر</button>
     <button class="btn" id="bm-add" type="button" title="ضع علامة في هذه الصفحة">🔖 علامة</button>
     <button class="btn" id="bm-list" type="button" title="علامات هذا الكتاب">☰ العلامات <span id="bm-count"></span></button>
+    <button class="btn" id="a11y-hc" type="button" title="تباين عالٍ للواجهة" aria-pressed="false">◑ تباين</button>
+    <button class="btn" id="a11y-big" type="button" title="نص أكبر" aria-pressed="false">A++ نص</button>
     <button class="btn" id="mode" type="button" title="وضع القراءة">☰ عمودي</button>
     <button class="btn" id="theme" type="button" title="السمة">◐</button>
     <span class="fontctl" id="fontctl" hidden>
@@ -1188,10 +1190,46 @@
     var v = parseInt(e.target.value, 10);
     if (v > 0) show(v - 1);
   });
+  /* ---------- accessibility + keyboard ---------- */
+  var A11Y_KEY = 'rsm4u.reader.a11y';
+  var a11y = { hc: false, big: false };
+  try { var savedA = JSON.parse(localStorage.getItem(A11Y_KEY) || 'null'); if (savedA) a11y = { hc: !!savedA.hc, big: !!savedA.big }; } catch (e) {}
+  function applyA11y() {
+    document.body.classList.toggle('hc', a11y.hc);
+    document.body.classList.toggle('big', a11y.big);
+    var hcBtn = document.getElementById('a11y-hc'), bigBtn = document.getElementById('a11y-big');
+    if (hcBtn) { hcBtn.classList.toggle('is-on', a11y.hc); hcBtn.setAttribute('aria-pressed', a11y.hc ? 'true' : 'false'); }
+    if (bigBtn) { bigBtn.classList.toggle('is-on', a11y.big); bigBtn.setAttribute('aria-pressed', a11y.big ? 'true' : 'false'); }
+    try { localStorage.setItem(A11Y_KEY, JSON.stringify(a11y)); } catch (e) {}
+  }
+  document.getElementById('a11y-hc').addEventListener('click', function () { a11y.hc = !a11y.hc; applyA11y(); });
+  document.getElementById('a11y-big').addEventListener('click', function () { a11y.big = !a11y.big; applyA11y(); });
+  applyA11y();
+
   document.addEventListener('keydown', function (e) {
+    var tag = (e.target && e.target.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (e.key === 'Escape') {
+      var sheet = document.querySelector('.bm-wrap');
+      if (sheet) { sheet.remove(); return; }
+      var bar = document.getElementById('filterbar');
+      if (bar && !bar.hidden) { bar.hidden = true; return; }
+      if (document.fullscreenElement) document.exitFullscreen();
+      return;
+    }
+    if (e.key === 'b' || e.key === 'B') { bmSheet('add'); return; }
+    if (e.key === 'l' || e.key === 'L') { bmSheet('list'); return; }
+    if (e.key === 'h' || e.key === 'H') { a11y.hc = !a11y.hc; applyA11y(); return; }
+    if (e.key === 'f' || e.key === 'F') {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function () {});
+      return;
+    }
     if (!total) return;
     if (e.key === 'ArrowLeft' || e.key === 'PageDown') show(page + 1);
     if (e.key === 'ArrowRight' || e.key === 'PageUp') show(page - 1);
+    if (e.key === '+' || e.key === '=') { zoom = Math.min(200, zoom + 10); if (img) img.style.width = zoom + '%'; }
+    if (e.key === '-') { zoom = Math.max(50, zoom - 10); if (img) img.style.width = zoom + '%'; }
   });
   /* swipe */
   var x0 = null;
