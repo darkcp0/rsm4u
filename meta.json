@@ -1,12 +1,12 @@
 {
- "lastRun": "2026-12-12T20:03:14.334Z",
+ "lastRun": "2026-12-12T20:09:00.667Z",
  "mode": "incremental",
- "books": 177467,
+ "books": 177465,
  "shelves": 20,
  "shards": 89,
  "counts": {
   "novels": 3559,
-  "stories": 2278,
+  "stories": 2276,
   "kids": 2858,
   "religion": 37741,
   "aco": 614,
@@ -26,7 +26,7 @@
   "comics": 199,
   "en-all": 28472
  },
- "searchIndexBytes": 18043961,
+ "searchIndexBytes": 18043792,
  "videos": 0,
  "audiobooks": 0,
  "narrationGrants": 0,
