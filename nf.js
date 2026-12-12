@@ -1042,92 +1042,6 @@
 
   function pill(text, cls) { return el('span', 'nf-pill' + (cls ? ' ' + cls : ''), text); }
 
-  /* ---------------- AI summary (anonymous, server-side) ---------------- */
-  /* The Gemini key lives in the edge function, never here: the browser only
-     carries the public anon key, which is safe to publish. */
-  var AI_URL = 'https://yhmjompifzettxsmyfpx.supabase.co/functions/v1/ai';
-  var AI_KEY = 'sb_publishable_WMNq-LFgxgEAR-YTv57DnA_i-BNHeB9';
-  var AI_CACHE = 'rsm4u.ai.';
-  var AI_TTL = 7 * 24 * 3600 * 1000;
-
-  function aiCacheGet(id) {
-    try {
-      var o = JSON.parse(localStorage.getItem(AI_CACHE + id) || 'null');
-      if (!o || !o.t || Date.now() - (o.at || 0) > AI_TTL) return null;
-      return o.t;
-    } catch (e) { return null; }
-  }
-  function aiCacheSet(id, text) {
-    try { localStorage.setItem(AI_CACHE + id, JSON.stringify({ t: text, at: Date.now() })); } catch (e) {}
-  }
-
-  function aiSummary(payload) {
-    var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 30000);
-    return fetch(AI_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', apikey: AI_KEY, Authorization: 'Bearer ' + AI_KEY },
-      body: JSON.stringify(payload),
-      signal: ctrl ? ctrl.signal : undefined
-    }).then(function (r) {
-      return r.json().catch(function () { return {}; }).then(function (d) {
-        clearTimeout(timer);
-        if (r.ok && d && d.text) return { text: String(d.text).trim() };
-        if (r.status === 429) {
-          return { error: 'quota', message: (d && d.message) || 'وصلت للحد الأقصى مؤقتاً: 60 طلباً في الساعة. جرّب بعد قليل.' };
-        }
-        return { error: (d && d.error) || 'failed', message: (d && d.message) || '' };
-      });
-    }).catch(function (err) {
-      clearTimeout(timer);
-      if (err && err.name === 'AbortError') return { error: 'timeout', message: 'انتهى وقت الطلب. جرّب مرة أخرى.' };
-      return { error: 'network', message: 'تعذر الاتصال بالخدمة. تحقّق من الشبكة ثم جرّب مرة أخرى.' };
-    });
-  }
-
-  function aiSection(book, descEl) {
-    var ar = !I || !I.getLang || I.getLang() !== 'en';
-    var T = function (a, e) { return ar ? a : e; };
-    var box = el('section', 'nf-ai');
-    var head = el('div', 'nf-ai-head');
-    head.appendChild(el('span', 'nf-ai-kicker', T('✨ ملخص بالذكاء الاصطناعي', '✨ AI summary')));
-    box.appendChild(head);
-    var textEl = el('p', 'nf-ai-text');
-    var btn = el('button', 'nf-btn is-ghost nf-ai-btn');
-    btn.type = 'button';
-    btn.textContent = T('أنشئ ملخصاً', 'Generate a summary');
-    var note = el('p', 'nf-ai-note', T('ملخص مولّد آلياً وقد يخطئ؛ النص الأصلي هو المرجع.', 'Generated automatically and may be wrong; the book is the source.'));
-    box.appendChild(btn);
-    box.appendChild(textEl);
-    box.appendChild(note);
-    var show = function (t) { textEl.textContent = t; textEl.hidden = false; btn.hidden = true; note.hidden = false; };
-    var cached = aiCacheGet(book.id);
-    if (cached) { show(cached); return box; }
-    textEl.hidden = true; note.hidden = true;
-    btn.addEventListener('click', function () {
-      if (btn.disabled) return;
-      btn.disabled = true;
-      btn.textContent = T('جارٍ توليد الملخص…', 'Generating…');
-      var excerpt = String((descEl && descEl.textContent) || '').slice(0, 1200);
-      aiSummary({
-        mode: 'summary',
-        title: (I.field ? I.field(book, 'title') : book.title) || '',
-        author: (I.field ? I.field(book, 'author') : book.author) || '',
-        excerpt: excerpt,
-        lang: ar ? 'ar' : 'en'
-      }).then(function (r) {
-        btn.disabled = false;
-        if (r.text) { aiCacheSet(book.id, r.text); show(r.text); return; }
-        btn.textContent = T('أعد المحاولة', 'Try again');
-        textEl.hidden = false;
-        note.hidden = true;
-        textEl.classList.add('is-error');
-        textEl.textContent = r.message || T('تعذر توليد الملخص الآن.', 'The summary could not be generated now.');
-      });
-    });
-    return box;
-  }
-
   function volumesSection(m, book) {
     var sec = el('div', 'nf-sec');
     sec.appendChild(el('h2', null, s('volumes')));
@@ -1313,7 +1227,6 @@
 
     var desc = el('p', 'nf-title-desc is-loading', s('searching'));
     copy.appendChild(desc);
-    copy.appendChild(aiSection(book, desc));
     inner.appendChild(copy);
     hero.appendChild(inner);
     page.appendChild(hero);
@@ -1917,11 +1830,6 @@
 
   function boot() {
     mountHeader();
-    /* The backend layer is optional: if supabase.js is missing or the network
-       is down, the site behaves exactly as it does without it. */
-    try {
-      if (window.RSM4UBackend && window.RSM4UBackend.init) window.RSM4UBackend.init();
-    } catch (e) {}
     if ('serviceWorker' in navigator && location.protocol === 'https:') {
       navigator.serviceWorker.register('sw.js').catch(function () {});
     }
