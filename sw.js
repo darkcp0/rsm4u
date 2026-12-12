@@ -9,8 +9,7 @@
 var V = 'rsm4u-v2';
 var SHELL = [
   'index.html', 'styles.css', 'nf.css', 'app.js', 'nf.js', 'catalog.js', 'i18n.js',
-  'library.js', 'rights.js', 'reader.html', 'manifest.webmanifest', 'assets/9-dragon-badge.png',
-  'assets/10-dragon-pwa-192.png', 'assets/11-dragon-pwa-512.png'
+  'library.js', 'rights.js', 'reader.html', 'manifest.webmanifest'
 ];
 
 self.addEventListener('install', function (e) {
