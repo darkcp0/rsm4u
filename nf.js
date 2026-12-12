@@ -499,39 +499,41 @@
   /* ---------- hero ---------- */
   function arabic(t) { return /[\u0600-\u06FF]/.test(String(t || '')); }
 
+  /* Not a hero: devotional/reference scans, and manuscript facsimiles. */
+  var DEVOTIONAL_RE = /(مصحف|قرآن|القران|تفسير|تجويد|حديث|سيرة النبي|موطأ|صحيح البخاري|فقه|عقيدة|فتوى|دعاء|أذكار|ترتيل|رواية عن نافع|مؤلفات|تحميل|مخطوط|manuscript)/i;
+  function heroTitleOk(b) {
+    var title = String((b && b.title) || '');
+    if (!b || !b.id) return false;
+    if (title.length >= 62) return false;
+    return !DEVOTIONAL_RE.test(title);
+  }
   function heroCandidates(manifest, curated) {
     var all = [];
     /* The curated famous works lead, so the hero is never an arbitrary upload. */
     if (curated && curated.length) {
-      var pick = curated.filter(function (b) {
-        return b && b.id && String(b.title || '').length < 62 &&
-          !DEVOTIONAL_RE.test(String(b.title || '') + ' ' + String(b.author || ''));
-      }).slice(0, 5);
+      var pick = curated.filter(heroTitleOk).slice(0, 5);
       if (pick.length) return pick;
     }
     if (manifest.featured && manifest.featured.id) {
       all.push({ id: manifest.featured.id, ident: manifest.featured.id, src: 'ia', title: manifest.featured.t, author: manifest.featured.a || '', genres: manifest.featured.g || [] });
     }
     all = all.concat(triples(manifest.popular), triples(manifest.newest));
-    /* Arabic first: this is an Arabic-first site, so an English title is only
-       a hero when there is no Arabic candidate that fits. */
-    /* The hero is for novels and literature: no devotional or reference works,
-       whatever their downloads say. */
-    var DEVOTIONAL_RE = /(مصحف|قرآن|القران|تفسير|تجويد|حديث|سيرة النبي|موطأ|صحيح البخاري|فقه|عقيدة|فتوى|دعاء|أذكار|ترتيل|رواية عن نافع|مؤلفات|تحميل)/;
-    var fits = function (b) {
-      if (!b || !b.id) return false;
-      var title = String(b.title || '');
-      if (title.length >= 62) return false;
-      if (DEVOTIONAL_RE.test(title)) return false;
+    /* The hero is for novels and literature. A record with no genre is not
+       known to be literature, so it only appears when nothing better exists. */
+    var fits = function (b, strict) {
+      if (!heroTitleOk(b)) return false;
+      if (!strict) return true;
       var g = b.genres || [];
-      var literary = g.indexOf('novels') >= 0 || g.indexOf('literature') >= 0 || g.indexOf('stories') >= 0 || g.indexOf('poetry') >= 0;
-      if (g.length && !literary) return false;
-      return true;
+      return g.indexOf('novels') >= 0 || g.indexOf('literature') >= 0 ||
+        g.indexOf('stories') >= 0 || g.indexOf('poetry') >= 0;
     };
     var out = [];
-    var push = function (b) { if (out.length < 5 && fits(b) && !out.some(function (o) { return o.id === b.id; })) out.push(b); };
-    all.filter(function (b) { return fits(b) && arabic(b.title); }).forEach(push);
-    if (!out.length) all.filter(fits).forEach(push);
+    var push = function (b) { if (out.length < 5 && !out.some(function (o) { return o.id === b.id; })) out.push(b); };
+    /* Arabic first: this is an Arabic-first site, so an English title is only
+       a hero when there is no Arabic candidate that fits. */
+    all.filter(function (b) { return fits(b, true) && arabic(b.title); }).forEach(push);
+    if (!out.length) all.filter(function (b) { return fits(b, true); }).forEach(push);
+    if (!out.length) all.filter(function (b) { return fits(b, false); }).forEach(push);
     return out;
   }
 

@@ -21,7 +21,14 @@
   .btn-accent { background: #f2b23f; color: #1a1206; border-color: transparent; }
   .title { flex: 1 1 160px; min-width: 0; font-size: 13.5px; font-weight: 750; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .title small { display: block; font-weight: 500; color: #a3a8b4; font-size: 11.5px; }
-  .stage { min-height: calc(100vh - 100px); padding: 10px 8px 100px; display: flex; justify-content: center; align-items: flex-start; }
+  .stage { position: relative; min-height: calc(100vh - 100px); padding: 10px 8px 100px; display: flex; justify-content: center; align-items: flex-start; }
+  /* a page that is still downloading keeps a paper-shaped placeholder and a
+     spinner instead of a black void where the page should be */
+  .stage.is-loading .zoomwrap { width: min(100%, 900px); min-height: 62vh; background: #191c23; border-radius: 4px; }
+  .stage.is-loading .page-img { min-height: 62vh; opacity: .22; }
+  .pageload { position: absolute; inset-inline: 0; top: 26vh; z-index: 15; text-align: center; pointer-events: none; }
+  .pageload .spinner { margin: 0 auto 8px; }
+  .pageload small { color: #a3a8b4; font-size: 12px; }
   .page-img { max-width: min(100%, 900px); width: auto; height: auto; background: #fff; border-radius: 4px;
     box-shadow: 0 10px 40px rgba(0,0,0,.55); transition: width .15s; }
   body.warm { background: #2a2419; }
@@ -139,6 +146,7 @@
   var posEl = document.getElementById('pos');
   var titleEl = document.getElementById('reader-title');
   var img = null;
+  var showTok = 0;
   var total = 0;          /* 0 = page count not known yet: the pager stays hidden */
   var page = 0;
   var zoom = 100;
@@ -180,8 +188,9 @@
     if (sub) { var s = document.createElement('small'); s.textContent = sub; titleEl.appendChild(s); }
     document.title = (main || 'RSM4U') + ' — RSM4U';
   }
-  function fail(html) { stage.innerHTML = '<div class="msg">' + html + '</div>'; pager.hidden = true; }
+  function fail(html) { stage.classList.remove('is-loading'); stage.innerHTML = '<div class="msg">' + html + '</div>'; pager.hidden = true; }
   function loading() {
+    stage.classList.remove('is-loading');
     stage.innerHTML = '<div class="msg"><div class="spinner"></div><span>' + t('reader.loading') + '</span></div>';
     pager.hidden = true;
   }
@@ -223,8 +232,29 @@
     if (total) page = Math.max(0, Math.min(total - 1, i));
     else page = Math.max(0, i);
     img.style.width = zoom + '%';
-    img.classList.add('fade-in');
-    img.src = pageUrl(page);
+    /* Load the page off-screen first: the previous page stays readable until the
+       next one is decoded, so turning a page never blanks the stage. */
+    var tok = ++showTok;
+    var url = pageUrl(page);
+    stage.classList.add('is-loading');
+    if (!stage.querySelector('.pageload')) {
+      var pl = document.createElement('div');
+      pl.className = 'pageload';
+      pl.innerHTML = '<div class="spinner"></div><small>' + t('reader.loading') + '</small>';
+      stage.appendChild(pl);
+    }
+    var pre0 = new Image();
+    pre0.onload = pre0.onerror = function () {
+      if (tok !== showTok) return;
+      img.src = url;
+      img.classList.remove('fade-in');
+      void img.offsetWidth;
+      img.classList.add('fade-in');
+      stage.classList.remove('is-loading');
+      var l = stage.querySelector('.pageload');
+      if (l) l.remove();
+    };
+    pre0.src = url;
     applyFilters();
     updatePager();
     var pre = new Image();
@@ -654,6 +684,7 @@
     pager.hidden = true;
     document.getElementById('mode').textContent = '▤ صفحات';
     document.getElementById('fontctl').hidden = true;
+    stage.classList.remove('is-loading');
     stage.innerHTML = '';
     var box = document.createElement('div');
     box.className = 'vscroll';
