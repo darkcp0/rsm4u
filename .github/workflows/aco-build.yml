@@ -35,9 +35,17 @@ jobs:
           git add data meta.json data/wikisource
           if git diff --quiet --cached; then exit 0; fi
           git commit -m 'Rebuild catalogue with the Arabic library shelf'
+          # The catalogue files are generated, so a concurrent rebuild that
+          # touched the same shards is resolved in favour of this build.
           for attempt in 1 2 3; do
-            git pull --rebase origin main
+            git fetch origin main || true
+            if git rebase origin/main; then
+              :
+            else
+              git rebase --abort || true
+              git merge --no-edit -X ours origin/main || exit 1
+            fi
             if git push origin HEAD:main; then exit 0; fi
-            sleep 2
+            sleep 3
           done
           exit 1
