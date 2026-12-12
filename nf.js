@@ -508,6 +508,43 @@
     }).filter(function (b) { return b && b.id; });
   }
 
+  /* ---------- author diversity ----------
+     One author must not take over a row. A row keeps at most AUTHOR_CAP titles
+     per author; the pool is walked in rank order, so the titles that give way
+     are the repeats, and the next-best distinct matches take their place. A row
+     is never left half empty: if there are not enough distinct authors the
+     next-best matches fill the gap. PAGE_AUTHOR_CAP is the page-level version -
+     once an author has three titles on the page, later rows prefer other
+     authors instead of repeating the same name down the whole homepage. */
+  var AUTHOR_CAP = 2;
+  var PAGE_AUTHOR_CAP = 3;
+  function authorKey(b) {
+    return String((b && b.author) || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+  function balanced(books, opts) {
+    opts = opts || {};
+    var list = (books || []).filter(function (b) { return b && b.id; });
+    if (list.length < 4 || opts.personal) return list.slice();
+    var want = Math.min(opts.want || 18, list.length);
+    var picked = [], spare = [], used = {}, tally = opts.tally;
+    list.forEach(function (b) {
+      var k = authorKey(b);
+      if (!k) { picked.push(b); return; }
+      if ((used[k] || 0) >= AUTHOR_CAP) { spare.push(b); return; }
+      if (tally && (tally[k] || 0) >= PAGE_AUTHOR_CAP) { spare.push(b); return; }
+      used[k] = (used[k] || 0) + 1;
+      picked.push(b);
+    });
+    for (var i = 0; i < spare.length && picked.length < want; i++) {
+      var b = spare[i], k = authorKey(b);
+      if (k) used[k] = (used[k] || 0) + 1;
+      picked.push(b);
+    }
+    picked = picked.slice(0, want);
+    if (tally) picked.forEach(function (b) { var k = authorKey(b); if (k) tally[k] = (tally[k] || 0) + 1; });
+    return picked;
+  }
+
   /* A shelf row: the pipeline's own 18 picks when data/home.json exists,
      otherwise the first 18 records of the shelf's first shard. */
   var shelfCache = {};
@@ -521,7 +558,7 @@
       }
       var shelf = A.shelfById ? A.shelfById(id) : null;
       if (!shelf) return [];
-      return A.loadRange(shelf, 0, n || 18).then(function (rows) {
+      return A.loadRange(shelf, 0, Math.max(n || 18, 60)).then(function (rows) {
         shelfCache[id] = (rows || []).filter(function (b) { return b && b.id; });
         return shelfCache[id];
       });
@@ -751,11 +788,11 @@
       .sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); })
       .slice(0, 18)
       .map(function (r) { return { id: r.id, ident: r.id, src: 'ia', title: r.title || '', author: r.author || '', cover: r.cover || '' }; });
-    if (cont.length) plan.push({ key: 'continue', title: s('continueRow'), books: cont, eager: true, strict: true });
+    if (cont.length) plan.push({ key: 'continue', title: s('continueRow'), books: cont, eager: true, strict: true, personal: true });
 
     var p = U.profile();
     if (p.list && p.list.length) {
-      plan.push({ key: 'list', title: s('yourList'), books: p.list.map(function (x) { return { id: x.id, ident: x.id, src: 'ia', title: x.title, author: x.author, cover: x.cover }; }).slice(0, 18), eager: true, strict: true });
+      plan.push({ key: 'list', title: s('yourList'), books: p.list.map(function (x) { return { id: x.id, ident: x.id, src: 'ia', title: x.title, author: x.author, cover: x.cover }; }).slice(0, 18), eager: true, strict: true, personal: true });
     }
 
     var reads = (function () { try { return JSON.parse(localStorage.getItem('rsm4u.reads.v1') || '{}') || {}; } catch (e) { return {}; } })();
@@ -771,6 +808,8 @@
     }
 
     plan.push({ key: 'legends', title: s('legends'), lazy: loadLegends, strict: true });
+    /* author tally across the rows rendered so far on this page */
+    var pageAuthors = {};
     plan.push({ key: 'popular', title: s('popular'), books: triples(manifest.popular), eager: true, more: '#/search', strict: true });
     plan.push({ key: 'newest', title: s('newest'), books: triples(manifest.newest), eager: true, more: '#/browse', strict: true });
     plan.push({ key: 'picks', title: s('picks'), lazy: loadPicks, strict: true });
@@ -779,7 +818,7 @@
       /* Curated rows are pipeline rows, not catalogue shelves, so they must
          not be filtered out by the shelf lookup. */
       if (r.id.indexOf('curated-') !== 0 && A.shelfById && !A.shelfById(r.id)) return;
-      plan.push({ key: r.id, title: shelfLabel(r.id), blurb: SHELF_BLURB[r.id] || '', lazy: function () { return shelfBooks(r.id, 18); }, more: '#/shelf/' + encodeURIComponent(r.id), strict: true });
+      plan.push({ key: r.id, title: shelfLabel(r.id), blurb: SHELF_BLURB[r.id] || '', lazy: function () { return shelfBooks(r.id, 60); }, more: '#/shelf/' + encodeURIComponent(r.id), strict: true });
     });
 
     /* Infinite discovery: each time the reader nears the bottom, one more
@@ -801,7 +840,7 @@
             var label = shelf && A.genreLabel ? A.genreLabel(shelf) : s('more');
             var shell = U.rowShell(label + ' · ' + s('more'), { more: shelf ? '#/shelf/' + encodeURIComponent(shelf) : '#/browse' });
             rows.appendChild(shell.sec);
-            U.fillRow(shell.scroller, good, {});
+            U.fillRow(shell.scroller, balanced(good, { want: 18, tally: pageAuthors }), {});
             rows.appendChild(sentinel);
           });
         }).catch(function () {});
@@ -829,7 +868,7 @@
     plan.forEach(function (item) {
       var shell = U.rowShell(item.title, { more: item.more, blurb: item.blurb });
       rows.appendChild(shell.sec);
-      if (item.books && item.books.length) { U.fillRow(shell.scroller, item.books, { strict: item.strict }); return; }
+      if (item.books && item.books.length) { U.fillRow(shell.scroller, balanced(item.books, { want: 18, tally: pageAuthors, personal: item.personal }), { strict: item.strict }); return; }
       shell.scroller.appendChild(U.skeletonRow(8));
       var load = item.lazy || function () { return Promise.resolve([]); };
       var io = null;
@@ -838,7 +877,7 @@
         shell.scroller.setAttribute('data-loaded', '1');
         load().then(function (books) {
           if (!books || !books.length) { shell.sec.remove(); return; }
-          U.fillRow(shell.scroller, books.slice(0, 18), { strict: item.strict });
+          U.fillRow(shell.scroller, balanced(books, { want: 18, tally: pageAuthors, personal: item.personal }), { strict: item.strict });
         }).catch(function () { shell.sec.remove(); });
       }
       if (typeof window.IntersectionObserver === 'function') {
