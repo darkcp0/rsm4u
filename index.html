@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RSM4U — Free books &amp; novels</title>
+<meta name="description" content="RSM4U is a free library of books and novels: read public-domain classics in the browser, search any book live, in English and Arabic.">
+<meta name="theme-color" content="#08090c">
+<meta name="color-scheme" content="dark">
+<meta name="application-name" content="RSM4U">
+<link rel="canonical" href="https://darkcp0.github.io/rsm4u/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2308090c'/%3E%3Cpath d='M16 18h13a5 5 0 0 1 5 5v25a5 5 0 0 0-5-5H16z' fill='%23f2b23f'/%3E%3Cpath d='M48 18H35a5 5 0 0 0-5 5v25a5 5 0 0 1 5-5h13z' fill='%23f2b23f' opacity='.55'/%3E%3C/svg%3E">
+<meta property="og:site_name" content="RSM4U">
+<meta property="og:title" content="RSM4U — Free books &amp; novels">
+<meta property="og:description" content="A free library of books and novels: read public-domain classics in the browser, search any book live.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://darkcp0.github.io/rsm4u/">
+<script>
+  /* Language and direction before first paint, so Arabic never flashes LTR. */
+  (function () {
+    var lang = 'en';
+    try {
+      var fromUrl = new URLSearchParams(location.search).get('lang');
+      var stored = localStorage.getItem('rsm4u.lang');
+      var nav = (navigator.languages && navigator.languages[0]) || navigator.language || '';
+      var pick = function (v) { return v && String(v).toLowerCase().indexOf('ar') === 0 ? 'ar' : null; };
+      lang = pick(fromUrl) || pick(stored) || pick(nav) || 'en';
+    } catch (e) {}
+    var el = document.documentElement;
+    el.setAttribute('lang', lang);
+    el.setAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
+    if (lang === 'ar') el.classList.add('is-rtl');
+  })();
+</script>
+<link rel="preconnect" href="https://covers.openlibrary.org" crossorigin>
+<link rel="preconnect" href="https://www.gutenberg.org" crossorigin>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip-link" href="#main" data-i18n="nav.home">Skip to content</a>
+
+<header class="site-header">
+  <div class="header-bar">
+    <a class="wordmark" href="#/" aria-label="RSM4U">RSM<span>4U</span></a>
+
+    <nav class="nav" aria-label="Browse">
+      <a href="#/" data-view="home" data-i18n="nav.home">Home</a>
+      <a href="#/browse" data-view="browse" data-i18n="nav.browse">Browse</a>
+      <a href="#/search" data-view="search" data-i18n="nav.search">Search</a>
+    </nav>
+
+    <form class="search-form" id="search-form" role="search" autocomplete="off">
+      <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <circle cx="11" cy="11" r="7"></circle>
+        <line x1="16.5" y1="16.5" x2="21" y2="21"></line>
+      </svg>
+      <label class="visually-hidden" for="search-input" data-i18n="search.label">Search books and authors</label>
+      <input class="search-input" id="search-input" name="q" type="search" placeholder="Search any book or author"
+             enterkeyhint="search" spellcheck="false" autocomplete="off" data-i18n-placeholder="search.placeholder">
+      <button class="search-clear" id="search-clear" type="button" aria-label="Clear search" data-i18n-aria="search.clear" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+      </button>
+    </form>
+
+    <div class="lang-switch" role="group" aria-label="Language" data-i18n-aria="common.lang">
+      <button class="lang-btn" type="button" data-lang="en" lang="en">EN</button>
+      <button class="lang-btn" type="button" data-lang="ar" lang="ar">عربي</button>
+    </div>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+  <div class="state" data-i18n="common.loading">Loading…</div>
+</main>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <p data-i18n="footer.about">RSM4U is a free library of public-domain books.</p>
+    <div class="footer-links">
+      <a href="https://www.gutenberg.org/" rel="noopener" data-i18n="footer.sources">Sources</a>
+      <a href="https://openlibrary.org/" rel="noopener">Open Library</a>
+      <a href="#/" data-i18n="footer.top">Back to top</a>
+      <a class="admin-link" href="admin.html" rel="nofollow" data-i18n="footer.admin">Admin</a>
+    </div>
+  </div>
+</footer>
+
+<script src="i18n.js"></script>
+<script src="library.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

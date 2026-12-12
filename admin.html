@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RSM4U — Admin</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#08090c">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2308090c'/%3E%3Cpath d='M16 18h13a5 5 0 0 1 5 5v25a5 5 0 0 0-5-5H16z' fill='%23f2b23f'/%3E%3Cpath d='M48 18H35a5 5 0 0 0-5 5v25a5 5 0 0 1 5-5h13z' fill='%23f2b23f' opacity='.55'/%3E%3C/svg%3E">
+<script>
+  (function () {
+    var lang = 'en';
+    try {
+      var stored = localStorage.getItem('rsm4u.lang');
+      var nav = (navigator.languages && navigator.languages[0]) || navigator.language || '';
+      var pick = function (v) { return v && String(v).toLowerCase().indexOf('ar') === 0 ? 'ar' : null; };
+      lang = pick(new URLSearchParams(location.search).get('lang')) || pick(stored) || pick(nav) || 'en';
+    } catch (e) {}
+    var el = document.documentElement;
+    el.setAttribute('lang', lang);
+    el.setAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
+    if (lang === 'ar') el.classList.add('is-rtl');
+  })();
+</script>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="header-bar">
+    <a class="wordmark" href="index.html">RSM<span>4U</span></a>
+    <nav class="nav" aria-label="Admin">
+      <a href="index.html" data-i18n="nav.home">Home</a>
+      <a href="admin.html" class="is-active">Admin</a>
+    </nav>
+    <div class="lang-switch" role="group" aria-label="Language" data-i18n-aria="common.lang">
+      <button class="lang-btn" type="button" data-lang="en" lang="en">EN</button>
+      <button class="lang-btn" type="button" data-lang="ar" lang="ar">عربي</button>
+    </div>
+  </div>
+</header>
+
+<main class="admin-wrap">
+  <h1 style="font-size:clamp(22px,3vw,30px);font-weight:850;margin-bottom:6px" data-i18n="admin.title">RSM4U admin</h1>
+  <p style="color:var(--muted);font-size:14px;margin-bottom:20px" data-i18n="admin.sub">Add books to your device, fix a public entry, check the daily additions.</p>
+
+  <div class="tabs" role="tablist">
+    <button class="tab is-active" type="button" role="tab" data-panel="mine" data-i18n="admin.tab.mine">My library</button>
+    <button class="tab" type="button" role="tab" data-panel="overrides" data-i18n="admin.tab.overrides">Public catalogue</button>
+    <button class="tab" type="button" role="tab" data-panel="daily" data-i18n="admin.tab.daily">Daily additions</button>
+    <button class="tab" type="button" role="tab" data-panel="help" data-i18n="admin.tab.help">Help</button>
+  </div>
+
+  <!-- ============ My library (device only) ============ -->
+  <section class="panel" id="panel-mine" role="tabpanel">
+    <div class="admin-card">
+      <h2 data-i18n="admin.mine.title">My library (this device only)</h2>
+      <p class="hint" data-i18n="admin.mine.hint">Pick PDF or EPUB files from your device.</p>
+      <div class="privacy-note">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+        <span data-i18n="admin.mine.hintAr">These books stay on this device.</span>
+      </div>
+
+      <div class="dropzone" id="dropzone" tabindex="0" role="button">
+        <strong data-i18n="admin.mine.drop">Drop PDF or EPUB files here</strong>
+        <span data-i18n="admin.mine.dropHint">or click to choose them from your device</span>
+      </div>
+      <input type="file" id="file-input" accept=".pdf,.epub,application/pdf,application/epub+zip" multiple hidden>
+      <p class="msg" id="mine-msg"></p>
+      <p class="badge-line" id="mine-total" style="margin-top:10px"></p>
+      <div class="admin-list" id="mine-list"></div>
+    </div>
+  </section>
+
+  <!-- ============ Public catalogue overrides ============ -->
+  <section class="panel" id="panel-overrides" role="tabpanel" hidden>
+    <div class="admin-card">
+      <h2 data-i18n="admin.token.title">GitHub token (for catalogue fixes only)</h2>
+      <p class="hint" data-i18n="admin.token.hint">Kept in memory for this tab only.</p>
+      <div class="row-2">
+        <div class="field">
+          <label for="token-input" data-i18n="admin.token.label">Fine-grained token</label>
+          <input class="input" id="token-input" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+        </div>
+        <div class="field">
+          <label>&nbsp;</label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-accent btn-small" id="token-connect" type="button" data-i18n="admin.token.connect">Connect</button>
+            <button class="btn btn-quiet btn-small" id="token-forget" type="button" data-i18n="admin.token.forget">Forget token</button>
+          </div>
+        </div>
+      </div>
+      <p class="msg" id="token-msg"></p>
+      <p class="field-help" data-i18n="admin.token.steps" style="margin-top:8px">Token steps.</p>
+      <p class="badge-line" id="token-state" style="margin-top:8px"><span class="dot" id="token-dot"></span><span id="token-text">—</span></p>
+    </div>
+
+    <div class="admin-card">
+      <h2 data-i18n="admin.ov.title">Public catalogue fixes</h2>
+      <p class="hint" data-i18n="admin.ov.hint">Change title, description or cover, or hide an entry.</p>
+
+      <div class="field">
+        <label for="ov-search" data-i18n="admin.ov.search">Search the catalogue</label>
+        <input class="input" id="ov-search" type="search" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="admin-list" id="ov-results"></div>
+
+      <form id="ov-form" hidden style="margin-top:16px">
+        <div class="admin-item" id="ov-selected" style="margin-bottom:14px"></div>
+        <div class="row-2">
+          <div class="field">
+            <label for="ov-title" data-i18n="admin.ov.titleEn">Title</label>
+            <input class="input" id="ov-title" type="text">
+          </div>
+          <div class="field">
+            <label for="ov-title-ar" data-i18n="admin.ov.titleAr">Title in Arabic</label>
+            <input class="input" id="ov-title-ar" type="text" dir="rtl">
+          </div>
+        </div>
+        <div class="field">
+          <label for="ov-desc" data-i18n="admin.ov.desc">Description</label>
+          <textarea class="textarea" id="ov-desc"></textarea>
+        </div>
+        <div class="field">
+          <label for="ov-desc-ar" data-i18n="admin.ov.descAr">Description in Arabic</label>
+          <textarea class="textarea" id="ov-desc-ar" dir="rtl"></textarea>
+        </div>
+        <div class="field">
+          <label for="ov-cover" data-i18n="admin.ov.cover">Cover image URL</label>
+          <input class="input" id="ov-cover" type="url" placeholder="https://…">
+        </div>
+        <div class="field">
+          <label style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--text)">
+            <input type="checkbox" id="ov-hidden" style="width:auto">
+            <span data-i18n="admin.ov.hide">Hide this entry from the site</span>
+          </label>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-accent btn-small" type="submit" data-i18n="admin.ov.save">Save override</button>
+          <button class="btn btn-danger btn-small" type="button" id="ov-clear" data-i18n="admin.ov.clear">Remove override</button>
+        </div>
+        <p class="msg" id="ov-msg"></p>
+      </form>
+
+      <h3 style="margin-top:22px;font-size:14px;font-weight:800" data-i18n="admin.ov.list">Current overrides</h3>
+      <div class="admin-list" id="ov-list"></div>
+    </div>
+  </section>
+
+  <!-- ============ Daily additions ============ -->
+  <section class="panel" id="panel-daily" role="tabpanel" hidden>
+    <div class="admin-card">
+      <h2 data-i18n="admin.daily.title">Daily automatic additions</h2>
+      <p class="hint" data-i18n="admin.daily.hint">A GitHub Action adds new public-domain books every day.</p>
+      <div class="admin-list" id="daily-stats"></div>
+      <p style="margin-top:14px"><a class="btn btn-ghost btn-small" id="actions-link" href="https://github.com/darkcp0/rsm4u/actions" target="_blank" rel="noopener" data-i18n="admin.daily.runs">See the runs on GitHub</a></p>
+    </div>
+  </section>
+
+  <!-- ============ Help ============ -->
+  <section class="panel" id="panel-help" role="tabpanel" hidden>
+    <div class="admin-card">
+      <h2 data-i18n="admin.help.title">How this page works</h2>
+      <p class="hint" data-i18n="admin.help.body">My library is private to this browser.</p>
+      <p class="field-help" style="margin-top:10px" data-i18n="admin.token.steps">Token steps.</p>
+    </div>
+  </section>
+</main>
+
+<script src="i18n.js"></script>
+<script src="library.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>
