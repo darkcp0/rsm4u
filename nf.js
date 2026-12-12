@@ -28,7 +28,7 @@
       volumes: 'المجلدات والفصول', singleVolume: 'نسخة واحدة', series: 'سلسلة', volume: 'مجلد', issue: 'عدد',
       chaptersNote: 'هاد الكتاب ما فيهش فصول مسجلة فالأرشيف، كنعرضو النسخة كاملة.',
       sameAuthor: 'كتب أخرى للمؤلف', similar: 'كتب مشابهة', archive: 'صفحة الأرشيف',
-      share: 'شارك', copied: 'نُسخ الرابط', profile: 'الحساب', name: 'الاسم',
+      share: 'شارك', copied: 'نُسخ الرابط', profile: 'الحساب', name: 'الاسم', compare: 'قارن',
       save: 'حفظ', list: 'قائمتي', history: 'سجل القراءة', stats: 'إحصائياتك',
       noList: 'قائمتي خاوية. أضف كتبًا من الغلاف أو من صفحة الكتاب.', noHistory: 'لم تقرأ أي كتاب بعد.',
       pagesRead: 'صفحة مقروءة', booksStarted: 'كتاب بدأته', booksDone: 'كتاب أتممته', streak: 'أيام متتالية',
@@ -49,7 +49,7 @@
       volumes: 'Volumes and chapters', singleVolume: 'Single volume', series: 'Series', volume: 'Vol.',
       issue: 'Issue', chaptersNote: 'This item has no recorded chapters in the archive; the whole copy is shown.',
       sameAuthor: 'More by this author', similar: 'Similar books', archive: 'Archive page',
-      share: 'Share', copied: 'Link copied', profile: 'Profile', name: 'Name',
+      share: 'Share', copied: 'Link copied', profile: 'Profile', name: 'Name', compare: 'Compare',
       save: 'Save', list: 'My List', history: 'Reading history', stats: 'Your stats',
       noList: 'My List is empty. Add books from a cover or a title page.', noHistory: 'No book opened yet.',
       pagesRead: 'pages read', booksStarted: 'books started', booksDone: 'books finished', streak: 'day streak',
@@ -1218,6 +1218,13 @@
     shareBtn.addEventListener('click', function () { share(book); });
     actions.appendChild(shareBtn);
 
+    var cmpBtn = el('button', 'nf-btn is-ghost');
+    cmpBtn.type = 'button';
+    cmpBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M9 4v16M15 4v16"/></svg>';
+    cmpBtn.appendChild(document.createTextNode(s('compare')));
+    cmpBtn.addEventListener('click', function () { compareSheet(book); });
+    actions.appendChild(cmpBtn);
+
     var archive = el('a', 'nf-btn is-ghost', s('archive'));
     archive.href = book.details || ('https://archive.org/details/' + encodeURIComponent(book.ident || book.id));
     archive.target = '_blank';
@@ -1621,6 +1628,150 @@
       else break;
     }
     return { pages: st.pages || 0, started: ids.length, finished: finished, streak: streak };
+  }
+
+  /* ---------------- side-by-side comparison ---------------- */
+  /* Nothing is stored: the second work lives in this sheet only. */
+  function compareSheet(book) {
+    var ar = !I || !I.getLang || I.getLang() !== 'en';
+    var T = function (a, e) { return ar ? a : e; };
+    var old = document.querySelector('.nf-sheet-wrap');
+    if (old) old.remove();
+    var wrap = el('div', 'nf-sheet-wrap');
+    var box = el('div', 'nf-sheet nf-cmp');
+    box.style.position = 'relative';
+
+    var head = el('div', 'nf-sheet-head');
+    var h = el('div');
+    h.appendChild(el('h2', null, T('مقارنة عملين', 'Compare two works')));
+    h.appendChild(el('p', 'nf-cmp-sub', T('اختر عملاً ثانياً لعرض الاثنين جنباً إلى جنب.', 'Pick a second work to see both side by side.')));
+    head.appendChild(h);
+    box.appendChild(head);
+
+    var close = el('button', 'nf-btn is-ghost nf-sheet-close', '✕');
+    close.type = 'button';
+    close.addEventListener('click', function () { wrap.remove(); });
+    box.appendChild(close);
+
+    var cols = el('div', 'nf-cmp-cols');
+    var colA = el('div', 'nf-cmp-col');
+    var colB = el('div', 'nf-cmp-col');
+    cols.appendChild(colA);
+    cols.appendChild(colB);
+    box.appendChild(cols);
+
+    var titleOf = function (b) { return (I.field ? I.field(b, 'title') : b.title) || ''; };
+    var authorOf = function (b) { return (I.field ? I.field(b, 'author') : b.author) || ''; };
+    function card(b) {
+      var c = el('div', 'nf-cmp-card');
+      var art = el('div', 'nf-cmp-art');
+      var im = document.createElement('img');
+      im.alt = '';
+      im.loading = 'lazy';
+      im.src = U.coverOf(b);
+      art.appendChild(im);
+      c.appendChild(art);
+      c.appendChild(el('strong', null, titleOf(b)));
+      c.appendChild(el('span', 'nf-cmp-author', authorOf(b)));
+      return c;
+    }
+    colA.appendChild(card(book));
+    var wait = el('div', 'nf-cmp-pick');
+    wait.appendChild(el('p', null, T('لم تختر العمل الثاني بعد.', 'No second work yet.')));
+    colB.appendChild(wait);
+
+    var table = el('div', 'nf-cmp-table');
+    table.hidden = true;
+    box.appendChild(table);
+
+    var picker = el('div', 'nf-cmp-picker');
+    var input = el('input');
+    input.type = 'search';
+    input.placeholder = T('ابحث عن عمل ثانٍ بالعنوان أو المؤلف…', 'Search a second work by title or author…');
+    picker.appendChild(input);
+    var list = el('div', 'nf-cmp-list');
+    picker.appendChild(list);
+    box.appendChild(picker);
+
+    var shelf = (book.genres && book.genres[0]) || (book.comic ? 'comics' : (book.lang === 'en' ? 'en-all' : 'general'));
+    var sh = A.shelfById ? A.shelfById(shelf) : null;
+    var pool = [];
+    function renderList() {
+      var needle = String(input.value || '').trim();
+      list.innerHTML = '';
+      var rows = pool.filter(function (b) {
+        if (!b || !b.id || b.hidden || b.id === book.id) return false;
+        if (!needle) return true;
+        return (String(titleOf(b)) + ' ' + String(authorOf(b))).indexOf(needle) >= 0;
+      }).slice(0, 12);
+      if (!rows.length) { list.appendChild(el('p', 'nf-cmp-empty', T('لا نتائج مطابقة.', 'No matches.'))); return; }
+      rows.forEach(function (b) {
+        var btn = el('button', 'nf-cmp-item');
+        btn.type = 'button';
+        var im = document.createElement('img');
+        im.alt = '';
+        im.loading = 'lazy';
+        im.src = U.coverOf(b);
+        btn.appendChild(im);
+        btn.appendChild(el('span', null, titleOf(b)));
+        btn.addEventListener('click', function () { choose(b); });
+        list.appendChild(btn);
+      });
+    }
+    if (sh && A.loadRange) {
+      A.loadRange(sh, 0, 80).then(function (rows) { pool = rows || []; renderList(); }).catch(function () {});
+    }
+    input.addEventListener('input', renderList);
+
+    function choose(b) {
+      colB.innerHTML = '';
+      colB.appendChild(card(b));
+      picker.hidden = true;
+      table.hidden = false;
+      table.innerHTML = '';
+      var rows = [
+        ['genre', T('التصنيف', 'Genre')],
+        ['pages', T('الطول', 'Length')],
+        ['state', T('الحالة', 'Status')],
+        ['rating', T('التقييم', 'Rating')],
+        ['mood', T('الانطباع', 'In one line')]
+      ];
+      var cells = {};
+      rows.forEach(function (r) {
+        var tr = el('div', 'nf-cmp-row');
+        tr.appendChild(el('span', 'nf-cmp-label', r[1]));
+        var a = el('span', 'nf-cmp-v', '…');
+        var b2 = el('span', 'nf-cmp-v', '…');
+        tr.appendChild(a);
+        tr.appendChild(b2);
+        table.appendChild(tr);
+        cells[r[0]] = [a, b2];
+      });
+      var genreOf = function (x) {
+        var g = (x.genres || [])[0];
+        if (!g) return '—';
+        return A.genreLabel ? A.genreLabel(g) : g;
+      };
+      cells.genre[0].textContent = genreOf(book);
+      cells.genre[1].textContent = genreOf(b);
+      [book, b].forEach(function (x, i) {
+        U.iaMeta(x.ident || x.id).then(function (m) {
+          if (!m) { cells.pages[i].textContent = '—'; cells.state[i].textContent = '—'; cells.rating[i].textContent = '—'; cells.mood[i].textContent = '—'; return; }
+          cells.pages[i].textContent = m.pages > 1 ? num(m.pages) + ' ' + s('pages') : '—';
+          cells.state[i].textContent = m.series ? (s('series') + ': ' + String(m.series).slice(0, 28)) : s('singleVolume');
+          cells.rating[i].textContent = m.rating ? '★ ' + m.rating.toFixed(1) + (m.reviews ? ' (' + num(m.reviews) + ')' : '') : '—';
+          var d = plain(m.desc || '');
+          cells.mood[i].textContent = d ? (d.split(/[.!؟\n]/)[0] || '').slice(0, 90) : '—';
+        }).catch(function () {
+          cells.pages[i].textContent = '—'; cells.state[i].textContent = '—'; cells.rating[i].textContent = '—'; cells.mood[i].textContent = '—';
+        });
+      });
+    }
+
+    document.body.appendChild(wrap);
+    wrap.appendChild(box);
+    wrap.addEventListener('click', function (e) { if (e.target === wrap) wrap.remove(); });
+    setTimeout(function () { try { input.focus(); } catch (e) {} }, 30);
   }
 
   function sheet() {
