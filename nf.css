@@ -116,7 +116,19 @@ html[data-theme="light"][dir="ltr"] .nf-hero::before {
   background: linear-gradient(160deg, #23262f, #14161c); border: 1px solid var(--line);
   box-shadow: 0 10px 26px rgba(0,0,0,.45);
 }
-.nf-card-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.nf-card-art img { width: 100%; height: 100%; object-fit: cover; display: block;
+  transition: transform 4.5s cubic-bezier(.2,.7,.2,1); }
+/* Motion on hover: a slow push-in on the cover itself (not the card) plus a
+   single soft sheen pass. Both are transform/opacity only, so a row of 19
+   cards stays cheap, and both are off when the reader asks for less motion. */
+.nf-card:hover .nf-card-art img, .nf-card:focus-visible .nf-card-art img { transform: scale(1.07); }
+.nf-card:hover .nf-card-art, .nf-card:focus-visible .nf-card-art { box-shadow: 0 16px 34px rgba(0,0,0,.55); }
+.nf-card-art::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: linear-gradient(115deg, transparent 32%, rgba(255,255,255,.13) 47%, transparent 62%);
+  transform: translateX(-45%); transition: opacity .3s ease, transform 1.1s ease-out;
+}
+.nf-card:hover .nf-card-art::after, .nf-card:focus-visible .nf-card-art::after { opacity: 1; transform: translateX(45%); }
 .nf-card-fallback {
   position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; padding: 10px;
   background: linear-gradient(155deg, #2a2d38, #14161c 70%);
@@ -285,6 +297,7 @@ html[data-theme="light"] .nf-title-hero::before {
 @keyframes nf-shimmer { from { background-position: 180% 0; } to { background-position: -60% 0; } }
 @media (prefers-reduced-motion: reduce) {
   .nf-card, .nf-btn, .nf-arrow { transition: none !important; }
+  .nf-card-art img, .nf-card-art::after { transition: none !important; transform: none !important; }
   .nf-pop { animation: none; }
   .nf-card.is-skeleton .nf-card-art { animation: none !important; }
   .nf-hero-bg img { transform: none; }
