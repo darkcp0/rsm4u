@@ -55,6 +55,27 @@ const SKIP_VERIFY = args.indexOf('--skip-verify') >= 0;
 const REBUILD_ONLY = args.includes('--rebuild-only');
 
 const DATA = path.join(ROOT, 'data');
+let verifiedRdf = {};
+let confirmedAuthors = {};
+function gutNo(b) { const m = String(b.ident || b.id || '').match(/(\d+)gut$/i); return m ? String(Number(m[1])) : ''; }
+function normGutName(raw) {
+  let a = String(raw || '').split(/,?\s*\d{4}\s*-\s*\d{4}/)[0].replace(/,$/,'').trim();
+  const p = a.split(','); if(p.length>1) a = p[1].trim()+' '+p[0].trim();
+  return a.replace(/\([^)]*\)/g,'').replace(/\s+/g,' ').trim();
+}
+function rdfVerified(b) {
+  const no = gutNo(b), r = verifiedRdf[no];
+  if (!r || r.creditsChecked !== true || r.unparsedContributors || !Array.isArray(r.namedRoles) || r.namedRoles.length || !Array.isArray(r.creators) || r.creators.length !== 1) return null;
+  if (r.languages.length !== 1 || r.languages[0] !== 'en' || !r.classes.length || !r.classes.every((x) => /^(PR|PS)\d*$/.test(x))) return null;
+  const name = normGutName(b.author), birthDeath = String(b.author || '').match(/(\d{4})\s*-\s*(\d{4})/);
+  if (!birthDeath || name !== normGutName(r.creators[0].name)) return null;
+  const c = confirmedAuthors[name], death = Number(r.creators[0].death);
+  if (!c || c.verdict !== 'pd' || !c.evidence || death !== c.death || death !== +birthDeath[2] || death + 70 > new Date().getUTCFullYear()-1) return null;
+  const a = cat.norm(b.title), z = cat.norm(r.title);
+  if (!a || !z || a!==z) return null;
+  if (/\b(translated|translation|retold|adapted|abridged|editor|annotated)\b/i.test(r.title)) return null;
+  return {status:'pd',evidence:c.evidence+'; matching Gutenberg English literature edition '+no+' with no contributor roles in its RDF credits.',source:'https://www.gutenberg.org/ebooks/'+no};
+}
 const META_PATH = path.join(ROOT, 'meta.json');
 const VIDEOS_PATH = path.join(ROOT, 'videos.json');
 
@@ -931,6 +952,50 @@ async function writeHomeRows(items, shelfNames) {
       log('curated rows', (curated.rows || []).length, 'missing', (curated.missing || []).length);
     } catch (e) { log('curated rows unreadable', e.message); }
   }
+  /* The six novel rows, tagged from Library of Congress subject headings in
+     Gutenberg's own RDF catalogue, never from a title. Only records that pass
+     both rights conditions are considered, and a row is left out entirely when
+     it cannot reach five titles, rather than padded with generic fiction. */
+  try {
+    const rcPath = path.join(DATA, 'rdf-credits.json');
+    if (existsSync(rcPath)) {
+      const rdf = JSON.parse(require('node:fs').readFileSync(rcPath, 'utf8'));
+      const GENRES = [
+        ['novel-action', 'أكشن', 'Action', ['war stories', 'action and adventure']],
+        ['novel-mystery', 'غموض', 'Mystery', ['detective and mystery', 'mystery']],
+        ['novel-thriller', 'إثارة', 'Thriller', ['suspense', 'thriller', 'spy stories']],
+        ['novel-fantasy', 'فانتازيا', 'Fantasy', ['fantasy']],
+        ['novel-adventure', 'مغامرات', 'Adventure', ['adventure', 'sea stories']],
+        ['novel-scifi', 'خيال علمي', 'Sci-fi', ['science fiction']],
+      ];
+      const picked = {};
+      items.forEach((b) => {
+        if (!rights.allowsReader(b)) return;
+        const m = String(b.ident || b.id || '').match(/(\d+)gut$/);
+        if (!m) return;
+        const rec = rdf[String(parseInt(m[1], 10))];
+        if (!rec) return;
+        const subj = (rec.subjects || []).join(' || ').toLowerCase();
+        for (const [id, , , pats] of GENRES) {
+          if (!pats.some((p) => subj.includes(p))) continue;
+          (picked[id] = picked[id] || []).push(b);
+          break;
+        }
+      });
+      const genreRows = [];
+      for (const [id, ar, en] of GENRES) {
+        const list = (picked[id] || [])
+          .sort((a, b) => (b.downloads || 0) - (a.downloads || 0))
+          .slice(0, 24)
+          .map((b) => [String(b.title || '').slice(0, 70), b.author || '', b.id, b.cover || '', b.blank ? 'b' : '', b.src || 'ia', 1]);
+        if (list.length >= 5) genreRows.push({id,ar,en,items:list,curated:true,rightsReviewed:true});
+      }
+      const at = rows.findIndex((r) => r.id === 'curated-legends');
+      rows.splice(at >= 0 ? at + 1 : 0, 0, ...genreRows);
+      log('novel rows', genreRows.map((r) => r.id + ':' + r.items.length).join(' ') || 'none');
+    }
+  } catch (e) { log('novel rows failed', e.message); }
+
   const json = JSON.stringify({ generatedAt: new Date().toISOString(), rows });
   await writeFile(path.join(DATA, 'home.json'), json);
   log('home rows', rows.length, 'shelves,', (json.length / 1024).toFixed(0) + 'KB');
@@ -1290,6 +1355,7 @@ async function main() {
        unreadable, however obvious it looks. */
     if (b.metaOnly || b.audio || b.law || hiddenLawIds.has(b.id) || rights.knownTextBlock(b)) return null;
     if ((b.legend || b.manualVerified) && currentLegendIds.has(b.id) && b.licence) return { status:'pd', evidence:String(b.licence) };
+    const rdf = rdfVerified(b); if (rdf) return rdf;
     const e = editions[b.ident || b.id];
     if (!e || e.creditsChecked !== true || e.authorTermConfirmed !== true || !e.source || !e.evidence || !Number.isInteger(e.authorDeath) || e.authorDeath + 70 > new Date().getUTCFullYear() - 1) return null;
     if (!e.editionLanguage || !e.originalLanguage || typeof e.translator !== 'string' || e.editor !== '' || e.adapter !== '') return null;
@@ -1299,6 +1365,8 @@ async function main() {
   }
   let verified = 0;
   let editions = {};
+  try { verifiedRdf = JSON.parse(await readFile(path.join(DATA,'rdf-credits.json'),'utf8')); } catch (e) { log('RDF unavailable', e.message); }
+  try { confirmedAuthors = JSON.parse(await readFile(path.join(DATA,'author-confirmed.json'),'utf8')).authors || {}; } catch (e) { log('author confirmations unavailable', e.message); }
   try { editions = JSON.parse(await readFile(path.join(DATA, 'edition-rights.json'), 'utf8')); } catch (e) { log('edition review map unavailable', e.message); }
   for (const b of items) {
     const v = rightsVerdict(b);
