@@ -328,7 +328,9 @@
     if (!files || !files.length) return;
     var node = $('mine-msg');
     msg(node, t('common.loading'));
-    L.addFiles(files).then(function (res) {
+    L.addFiles(files, function (done, total, name) {
+      if (done < total) msg(node, t('admin.saving') + ' ' + (done + 1) + ' / ' + total + ' — ' + (name || ''));
+    }).then(function (res) {
       var n = res.added.length;
       var bad = res.skipped.length;
       if (n) msg(node, n === 1 ? t('admin.mine.addedOne') : t('admin.mine.added', { n: n }), 'ok');

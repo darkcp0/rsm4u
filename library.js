@@ -235,15 +235,17 @@
     return { id: id, title: title, format: format };
   }
 
-  async function addFiles(fileList) {
+  async function addFiles(fileList, onProgress) {
     var files = Array.prototype.slice.call(fileList || []);
     var out = { added: [], skipped: [] };
     for (var i = 0; i < files.length; i++) {
+      if (typeof onProgress === 'function') onProgress(i, files.length, files[i].name);
       try {
         out.added.push(await addFile(files[i]));
       } catch (e) {
         out.skipped.push({ name: files[i].name, reason: e.message || 'error' });
       }
+      if (typeof onProgress === 'function') onProgress(i + 1, files.length, files[i].name);
     }
     return out;
   }
