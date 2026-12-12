@@ -1104,7 +1104,12 @@
         function paint(books) {
           if (!shell.sec.isConnected) return;
           books = (books || []).filter(function (b) { return A.isReadable(b) || (b.src === 'aco' && b.iiif && b.iiif.n > 0) || b.playable && b.lang === 'ar' && b.humanQualityReviewed === true; });
-          if (!books.length || (books.length < 5 && item.key !== 'legends' && !item.personal)) { shell.sec.remove(); return; }
+          if (!books.length || (books.length < 5 && item.key !== 'legends' && !item.personal)) {
+            /* Never take a row off the page once it is showing books: a second
+               pass with a thin result must not erase a good row. */
+            if (!shell.scroller.querySelector('.nf-card')) shell.sec.remove();
+            return;
+          }
           U.fillRow(shell.scroller, item.curated ? books : balanced(books, { want: item.limit || 18, tally: pageAuthors, personal: item.personal }),
             { strict: item.strict, preserve: item.curated });
           /* The page just grew: check whether the next rows are now near. */
