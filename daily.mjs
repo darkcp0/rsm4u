@@ -95,9 +95,28 @@ async function iaSearch({ sort = 'downloads desc', rows = 500, page = 1, extra =
   return (d && d.response && d.response.docs) || [];
 }
 
+function cleanTitle(s) {
+  if (!s) return '';
+  let t = String(s);
+  t = t.replace(/\s*[:|\-–—]\s*Free Download, Borrow, and Streaming.*$/i, '');
+  t = t.replace(/\s*[:|\-–—]\s*Internet Archive.*$/i, '');
+  t = t.replace(/\bFree Download, Borrow, and Streaming\b/gi, '');
+  t = t.replace(/\bInternet Archive\b/gi, '');
+  t = t.replace(/\s*[:|\-–—]\s*Free Download\b.*$/i, '');
+  t = t.replace(/\[(?:microform|electronic resource|electronic text|text|sound recording|manuscript|electronic|cd-rom)[^\]]{0,40}\]/gi, '');
+  t = t.replace(/\((?:microform|electronic resource|electronic text)\)/gi, '');
+  const parts = t.split(/\s+[-–—]\s+/);
+  if (parts.length === 2) {
+    const a = parts[0].trim(), b = parts[1].trim();
+    const al = a.toLowerCase(), bl = b.toLowerCase();
+    if (al === bl || al.indexOf(bl) === 0 || bl.indexOf(al) === 0) t = a.length >= b.length ? a : b;
+  }
+  return t.replace(/\s{2,}/g, ' ').replace(/^[\s:;,.\-–—]+/, '').replace(/[\s:;,.\-–—]+$/, '').trim();
+}
+
 function bookFromDoc(doc, today) {
   const subjectText = Array.isArray(doc.subject) ? doc.subject.join(' ') : String(doc.subject || '');
-  const title = clean(doc.title, 200);
+  const title = cleanTitle(clean(doc.title, 200));
   const creator = Array.isArray(doc.creator) ? doc.creator[0] : (doc.creator || '');
   const cats = catsFor(`${title} ${subjectText}`);
   const added = /^\d{4}-\d{2}-\d{2}/.test(String(doc.publicdate || '')) ? String(doc.publicdate).slice(0, 10) : today;
@@ -181,7 +200,7 @@ async function buildVideos(today) {
       if (!mp4) return;
       store.videos[doc.identifier] = {
         id: doc.identifier,
-        title: clean(doc.title, 200),
+        title: cleanTitle(clean(doc.title, 200)),
         author: clean(Array.isArray(doc.creator) ? doc.creator[0] : (doc.creator || m.metadata.creator || ''), 120),
         year: doc.year || null,
         cover: `${IA}/services/img/${doc.identifier}`,
