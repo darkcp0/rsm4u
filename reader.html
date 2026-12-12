@@ -34,6 +34,7 @@
   body.warm { background: #2a2419; }
   body.warm .bar { background: rgba(42,36,25,.97); }
   body.warm .page-img { filter: sepia(.12) brightness(.97); }
+  .pager[hidden] { display: none; }
   .pager { position: fixed; inset-inline: 0; bottom: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
     gap: 8px; padding: 9px 12px calc(9px + env(safe-area-inset-bottom)); background: rgba(11,12,16,.96);
     border-top: 1px solid rgba(255,255,255,.09); backdrop-filter: blur(10px); }
@@ -243,8 +244,7 @@
       pl.innerHTML = '<div class="spinner"></div><small>' + t('reader.loading') + '</small>';
       stage.appendChild(pl);
     }
-    var pre0 = new Image();
-    pre0.onload = pre0.onerror = function () {
+    var reveal = function () {
       if (tok !== showTok) return;
       img.src = url;
       img.classList.remove('fade-in');
@@ -254,7 +254,13 @@
       var l = stage.querySelector('.pageload');
       if (l) l.remove();
     };
+    var pre0 = new Image();
+    pre0.onload = reveal;
+    /* A page that never arrives must still reach the image element, so its own
+       error path (text fallback, or the retry button) can run. */
+    pre0.onerror = reveal;
     pre0.src = url;
+    setTimeout(function () { if (tok === showTok && stage.classList.contains('is-loading')) reveal(); }, 20000);
     applyFilters();
     updatePager();
     var pre = new Image();
