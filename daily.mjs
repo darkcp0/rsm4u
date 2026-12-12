@@ -312,6 +312,15 @@ async function applyComicRights(b, today) {
    it shows in the shelf and links to its source, and the reader refuses it
    instead of opening a page that cannot load.
 */
+/* Cover verdicts from scripts/covers.py: a cover measured as a near-flat
+   rectangle is not shown, because the browser cannot check it itself (archive
+   covers come back without CORS headers) and a white box is worse than none. */
+const COVER_FLAGS_PATH = path.join(DATA, 'cover-flags.json');
+function loadCoverFlags() {
+  if (!existsSync(COVER_FLAGS_PATH)) return {};
+  try { return JSON.parse(require('node:fs').readFileSync(COVER_FLAGS_PATH, 'utf8')); } catch (e) { return {}; }
+}
+
 const LAW_PATH = path.join(DATA, 'law-morocco.json');
 async function loadLawItems(today) {
   if (!existsSync(LAW_PATH)) return [];
@@ -678,11 +687,18 @@ async function writeIdIndex(items) {
 async function writeManifest(items, shelfNames, shards, extra) {
   const ranges = rangesFor(shelfNames);
   const byShelf = {};
-  items.forEach((b, i) => {
-    const shelf = shelfNames[i];
-    if (!byShelf[shelf]) byShelf[shelf] = [];
-    if (byShelf[shelf].length < 6) byShelf[shelf].push(b);
-  });
+  /* Samples lead a shelf card on the homepage, so a blank cover is skipped
+     while there are non-blank items to take its place. */
+  for (const pass of [false, true]) {
+    items.forEach((b, i) => {
+      const shelf = shelfNames[i];
+      if (!byShelf[shelf]) byShelf[shelf] = [];
+      if (byShelf[shelf].length >= 6) return;
+      if (!pass && b.blank) return;
+      if (byShelf[shelf].includes(b)) return;
+      byShelf[shelf].push(b);
+    });
+  }
   const shelves = SHELF_META.map(([id, ar, en]) => {
     const list = ranges[id] || [];
     const count = list.reduce((n, r) => n + r[2], 0);
@@ -691,15 +707,16 @@ async function writeManifest(items, shelfNames, shards, extra) {
   }).filter((s) => s.count > 0);
 
   const newest = [...items]
-    .filter((b) => (b.downloads || 0) >= 15)
+    .filter((b) => (b.downloads || 0) >= 15 && !b.blank)
     .sort((a, b) => String(b.added || '').localeCompare(String(a.added || '')))
     .slice(0, 60)
     .map((b) => [String(b.title || '').slice(0, 70), b.author || '', b.id]);
   const popular = [...items]
+    .filter((b) => !b.blank)
     .sort((a, b) => (b.downloads || 0) - (a.downloads || 0))
     .slice(0, 80)
     .map((b) => [String(b.title || '').slice(0, 70), b.author || '', b.id]);
-  const feat = items.find((b) => b.ar && !b.comic && b.title && b.author) || items[0];
+  const feat = items.find((b) => b.ar && !b.comic && b.title && b.author && !b.blank) || items[0];
 
   const manifest = {
     v: 3,
@@ -723,13 +740,21 @@ async function writeManifest(items, shelfNames, shards, extra) {
 const HOME_ROWS = ['religion', 'medicine', 'morocco-law', 'novels', 'stories', 'kids',
   'history', 'comics', 'science', 'poetry', 'literature', 'philosophy', 'language', 'en-all'];
 async function writeHomeRows(items, shelfNames) {
+  /* Two passes, so a row fills with covers a visitor can actually see: the
+     items whose cover was measured as blank only get a slot when the shelf has
+     nothing else to offer. */
   const per = {};
-  for (let i = 0; i < items.length; i++) {
-    const shelf = shelfNames[i];
-    if (!per[shelf]) per[shelf] = [];
-    if (per[shelf].length < 18) {
+  const taken = new Set();
+  for (const pass of [false, true]) {
+    for (let i = 0; i < items.length; i++) {
+      const shelf = shelfNames[i];
       const b = items[i];
-      if (b.title) per[shelf].push([String(b.title).slice(0, 70), b.author || '', b.id]);
+      if (!b.title || taken.has(b.id)) continue;
+      if (!pass && b.blank) continue;
+      if (!per[shelf]) per[shelf] = [];
+      if (per[shelf].length >= 18) continue;
+      per[shelf].push([String(b.title).slice(0, 70), b.author || '', b.id]);
+      taken.add(b.id);
     }
   }
   const rows = HOME_ROWS.filter((id) => per[id] && per[id].length).map((id) => {
@@ -943,6 +968,16 @@ async function main() {
     if (c.genres.length || c.kids) { b.genres = c.genres; b.kids = c.kids; }
     else if (b.sub) { b.genres = []; b.kids = false; }
   }
+
+  /* Cover gate: mark the records whose cover is a blank or flat rectangle. */
+  const coverFlags = loadCoverFlags();
+  let blankCount = 0;
+  for (const b of items) {
+    const v = coverFlags[b.ident || b.id];
+    if (v && v.s === 'blank') { b.blank = true; blankCount++; }
+    else if (b.blank) delete b.blank;
+  }
+  if (blankCount) log('cover gate: marked', blankCount, 'records with a blank cover');
 
   /* Shelf assignment and order: shelves are contiguous, best-loved first. */
   items.forEach((b) => { b.__shelf = shelfOf(b); });
