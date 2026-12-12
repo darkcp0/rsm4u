@@ -22,13 +22,15 @@
 
    Usage: node daily.mjs [--root .] [--target 100000] [--new 400] [--mode auto]
 */
-import { readFile, writeFile, mkdir, readdir, rm } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, readdir, rm, rename } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 /* Shelf classification lives in its own module so the rules can be read and
    tested without the importer around them. */
 import { classify } from './scripts/classify.mjs';
+/* The curated homepage rows, and the public-domain editions they may pull in. */
+import { buildRows, resolveMissing } from './scripts/curate.mjs';
 
 /* The site and this importer share one rights gate: a comic keeps a full reader
    only with public-domain or Creative Commons evidence in its own archive
@@ -455,6 +457,55 @@ async function buildVideos(today) {
   return list.length;
 }
 
+/* ---------- climbing the Arabic harvest ----------
+
+   A full pass over the archive is one long job: one killed runner leaves the
+   data half-written and lands nothing. So the catalogue climbs instead. The
+   scrape cursor is kept in data/harvest-state.json and written after every
+   page, and each run takes only --new items before it stops. A run that dies
+   resumes at the last page it finished, and a run that finishes early simply
+   leaves the rest for tomorrow. The cursor is the archive's own token, so there
+   is no deep-paging cap to hit.
+*/
+const CLIMB_STATE = path.join(DATA, 'harvest-state.json');
+async function climbArabic(today, byId, budget) {
+  let st = { cursor: null, done: false, seen: 0 };
+  if (existsSync(CLIMB_STATE)) {
+    try { st = { ...st, ...JSON.parse(await readFile(CLIMB_STATE, 'utf8')) }; } catch (e) {}
+  }
+  if (st.done) { log('arabic harvest complete; nothing left to climb'); return []; }
+  const acc = [];
+  let cursor = st.cursor || null;
+  for (let page = 1; page <= 60; page++) {
+    const u = new URL(IA + '/services/search/v1/scrape');
+    u.searchParams.set('q', Q_ARABIC);
+    u.searchParams.set('fields', SCRAPE_FIELDS);
+    u.searchParams.set('count', '5000');
+    if (cursor) u.searchParams.set('cursor', cursor);
+    let d = null;
+    try { d = await getJson(u.toString()); } catch (e) { log('climb page failed', e.message); break; }
+    const rows = (d && d.items) || [];
+    if (!rows.length) { st.done = true; break; }
+    for (const doc of rows) {
+      if (!doc || !doc.identifier || !doc.title) continue;
+      if (byId.has(doc.identifier)) continue;
+      const b = bookFromDoc(doc, today);
+      if (b.ar && usable(b)) acc.push(b);
+    }
+    st.seen = (st.seen || 0) + rows.length;
+    cursor = d.cursor || null;
+    st.cursor = cursor;
+    await writeFile(CLIMB_STATE, JSON.stringify(st));
+    log('climb page', page, 'seen', st.seen, 'new', acc.length);
+    if (!cursor) { st.done = true; await writeFile(CLIMB_STATE, JSON.stringify(st)); break; }
+    if (acc.length >= budget) break;
+    await sleep(200);
+  }
+  const picked = dedupe(acc).sort((a, b) => (b.downloads || 0) - (a.downloads || 0)).slice(0, budget);
+  log('climb picked', picked.length, 'new arabic items');
+  return picked;
+}
+
 /* ---------- existing catalogue ---------- */
 async function loadExisting() {
   const dir = path.join(DATA, 's');
@@ -488,15 +539,27 @@ async function resetDir(name) {
 }
 
 
+/* Shards are written into a staging directory and swapped in only when every
+   one of them is on disk. A run that is killed halfway leaves the published
+   shards untouched and the old manifest still matching them, instead of a
+   half-written catalogue the site would read. */
 async function writeShards(items, shelfNames) {
-  const dir = await resetDir('s');
+  const stage = path.join(DATA, '.s-build');
+  await mkdir(stage, { recursive: true });
+  for (const f of await readdir(stage).catch(() => [])) await rm(path.join(stage, f));
   const shards = [];
   for (let i = 0; i < items.length; i += cat.SHARD_SIZE) {
     const chunk = items.slice(i, i + cat.SHARD_SIZE);
-    const name = 's/' + pad(i / cat.SHARD_SIZE, 4) + '.json';
-    await writeFile(path.join(dir, path.basename(name)), JSON.stringify(chunk));
-    shards.push({ f: 'data/' + name, n: chunk.length, shelf: shelfNames[i] });
+    const base = pad(i / cat.SHARD_SIZE, 4) + '.json';
+    await writeFile(path.join(stage, base), JSON.stringify(chunk));
+    shards.push({ f: 'data/s/' + base, n: chunk.length, shelf: shelfNames[i] });
   }
+  const live = path.join(DATA, 's');
+  const old = path.join(DATA, '.s-old');
+  await rm(old, { recursive: true, force: true });
+  if (existsSync(live)) await rename(live, old);
+  await rename(stage, live);
+  await rm(old, { recursive: true, force: true });
   return shards;
 }
 
@@ -673,6 +736,14 @@ async function writeHomeRows(items, shelfNames) {
      scripts/curate.mjs: they lead the homepage, because the user asked for
      famous works first, and they are the same shape as a shelf row so the site
      renders them without knowing where they came from. */
+  /* The curation layer runs here, after the shelves are settled, so the rows
+     match what this build actually wrote. */
+  try {
+    const curated = buildRows(items);
+    await writeFile(path.join(DATA, 'curated.json'), JSON.stringify(curated));
+    log('curated', curated.matched, 'of', curated.canon, 'found,', curated.missing.length, 'missing');
+  } catch (e) { log('curate failed', e.message); }
+
   const curatedPath = path.join(DATA, 'curated.json');
   if (existsSync(curatedPath)) {
     try {
@@ -696,7 +767,7 @@ async function main() {
   const today = new Date().toISOString().slice(0, 10);
   await mkdir(DATA, { recursive: true });
   const haveManifest = existsSync(path.join(DATA, 'manifest.json'));
-  const mode = MODE === 'auto' ? (haveManifest ? 'incremental' : 'full') : MODE;
+  const mode = MODE === 'auto' ? (haveManifest ? 'climb' : 'full') : MODE;
   log('mode', mode, 'target', TARGET);
 
   const existing = await loadExisting();
@@ -734,6 +805,8 @@ async function main() {
     log('arabic candidates', acc.length);
     arabicNew = dedupe(acc).sort((a, b) => (b.downloads || 0) - (a.downloads || 0));
     log('arabic after dedupe', arabicNew.length);
+  } else if (mode === 'climb') {
+    arabicNew = await climbArabic(today, byId, NEW_PER_RUN);
   } else {
     const fresh = [];
     for (let p = 1; p <= 3; p++) {
@@ -829,6 +902,19 @@ async function main() {
     lawById.set(b.id, b);
   }
   lawItems.forEach((b, i) => { b.__order = i; });
+
+  /* --- canonical works with no edition in the catalogue: pull in the
+         public-domain original where one exists, with its licence evidence --- */
+  /* Bounded: resolution is network work, and the cache means a run that stops
+     early is picked up by the next one instead of being repeated. */
+  const resolved = await resolveMissing(items, { root: ROOT, max: 8 }).catch((e) => { log('curate resolve failed', e.message); return []; });
+  const haveIds = new Set(items.map((b) => b.id));
+  for (const b of resolved) {
+    if (haveIds.has(b.id)) continue;
+    items.push(b);
+    haveIds.add(b.id);
+  }
+  if (resolved.length) log('resolved public-domain editions', resolved.length);
 
   /* --- the user's Telegram channel: books only, metadata-only, real covers --- */
   const tgItems = await loadTelegramItems(today);
