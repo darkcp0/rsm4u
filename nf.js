@@ -499,7 +499,7 @@
 
   function fillRow(scroller, books, opts) {
     opts = opts || {};
-    var list = (books || []).filter(function (b) { return b && b.id; });
+    var list = (books || []).filter(function (b) { return b && b.id && (A.isReadable(b) || b.playable && b.lang === 'ar'); });
     if (!list.length) { scroller.innerHTML = ''; scroller.appendChild(el('p', 'nf-note', s('noResults'))); return; }
     scroller.replaceChildren();
     var frag = document.createDocumentFragment();
@@ -599,7 +599,7 @@
     if (audioFrontReq) return audioFrontReq;
     function compact(records) {
       return (Array.isArray(records) ? records : []).slice(0, 24).map(function (r) {
-        if (!r || r.lang !== 'ar' || typeof r.id !== 'string' || r.id.indexOf('ia-audio:') !== 0 || !r.title) return null;
+        if (!r || r.humanQualityReviewed !== true || r.lang !== 'ar' || typeof r.id !== 'string' || r.id.indexOf('ia-audio:') !== 0 || !r.title) return null;
         var ident = r.id.slice(9);
         var cover = '';
         try {
@@ -1068,7 +1068,7 @@
       while (shardPos < shardQueue.length) {
         var n = shardQueue[shardPos++];
         A.loadShard(n).then(function (shardRows) {
-          var books = (shardRows || []).filter(function (b) { return b && b.id && !b.hidden && b.title; })
+          var books = (shardRows || []).filter(function (b) { return b && b.id && !b.hidden && b.title && A.isReadable(b); })
             .sort(function (x, y) { return (y.downloads || 0) - (x.downloads || 0); })
             .slice(0, 60);
           var good = books.slice(0, 18);
@@ -1112,7 +1112,7 @@
       }).map(function (r) {
         return { key: r.id, title: I.getLang() === 'ar' ? (r.ar || r.en) : (r.en || r.ar),
           blurb: I.getLang() === 'ar' ? SHELF_BLURB[r.id] || '' : '', curated: true,
-          lazy: function () { return Promise.resolve(triples(r.items)); }, more: '#/shelf/' + encodeURIComponent(r.id) };
+          lazy: function () { return curatedBooks(r.items); }, more: '#/shelf/' + encodeURIComponent(r.id) };
       });
       plan.slice(0, curatedAt).concat(curated, plan.slice(curatedAt)).forEach(function (item) {
         var shell = U.rowShell(item.title, { more: item.more, blurb: item.blurb });
@@ -1120,7 +1120,8 @@
         rows.insertBefore(shell.sec, sentinel);
         function paint(books) {
           if (!shell.sec.isConnected) return;
-          if (!books || !books.length) { shell.sec.remove(); return; }
+          books = (books || []).filter(function (b) { return A.isReadable(b) || b.playable && b.lang === 'ar'; });
+          if (!books.length) { shell.sec.remove(); return; }
           U.fillRow(shell.scroller, item.curated ? books : balanced(books, { want: item.limit || 18, tally: pageAuthors, personal: item.personal }),
             { strict: item.strict, preserve: item.curated });
         }
@@ -1146,7 +1147,7 @@
     return Promise.all(triples(items).map(function (thin) {
       if (thin._rightsVerified && thin.cover) return Promise.resolve(thin);
       return A.resolveBook(thin.id).catch(function () { return null; });
-    })).then(function (books) { return books.filter(function (b) { return b && !b.hidden; }); });
+    })).then(function (books) { return books.filter(function (b) { return b && !b.hidden && A.isReadable(b); }); });
   }
 
   var legendsCache = null;
@@ -1154,8 +1155,9 @@
     if (legendsCache) return legendsCache;
     legendsCache = loadHome().then(function (feed) {
       var row = (feed.rows || []).find(function (r) { return r.id === 'curated-legends'; });
-      if (row && row.items && row.items.length && row.rightsReviewed === true) return curatedBooks(row.items);
-      return [];
+      var vetted = (A.state.verifiedEditions || []).filter(A.isReadable);
+      if (row && row.items && row.items.length && row.rightsReviewed === true) return curatedBooks(row.items).then(function (books) { return books.length ? books : vetted; });
+      return vetted;
     }).catch(function () { return []; });
     return legendsCache;
   }
@@ -1886,7 +1888,7 @@
         if (!page.isConnected) return;
         var frag = document.createDocumentFragment();
         books.forEach(function (b) {
-          if (b.lang !== 'ar' || !b.playable || !tracks(b).length) return;
+          if (b.humanQualityReviewed !== true || b.lang !== 'ar' || !b.playable || !tracks(b).length) return;
           frag.appendChild(U.nfCard(b)); shown++;
         });
         grid.appendChild(frag); offset += limit;
@@ -1905,7 +1907,7 @@
     main.replaceChildren(page);
     A.resolveBook(id).then(function (b) {
       if (!page.isConnected) return;
-      var list = b && b.lang === 'ar' && b.playable ? tracks(b) : [];
+      var list = b && b.humanQualityReviewed === true && b.lang === 'ar' && b.playable ? tracks(b) : [];
       if (!list.length) { status.textContent = text('لا يتوفر تسجيل قابل للتشغيل.', 'No playable recording is available.'); return; }
       var summary = el('div', 'nf-audio-heading'); summary.appendChild(U.art(b, 'nf-title-art'));
       var copy = el('div'); copy.appendChild(el('h1', 'results-title', U.titleOf(b)));
@@ -2004,8 +2006,10 @@
   function popOf(e) { return typeof e[7] === 'number' ? e[7] : 5; }
 
   function keep(e) {
+    if (e[10] !== 1) return false;
     if (st.status === 'free' && e[3] === 0) return false;
     var audio = String(e[2]).indexOf('ia-audio:') === 0;
+    if (audio && (langOf(e) !== 'ar' || e[11] !== 1)) return false;
     if (st.status === 'audio' && !audio) return false;
     if (st.status === 'meta' && (e[3] !== 0 || audio)) return false;
     if (st.lang && langOf(e) !== st.lang) return false;
@@ -2152,6 +2156,10 @@
       A.doSearch(st.q).then(function (hits) {
         if (seq !== st.seq) return;
         var kept = hits.filter(keep);
+        (A.state.verifiedEditions || []).forEach(function (b) {
+          if (C.norm(b.title + ' ' + b.author).indexOf(needle) < 0) return;
+          var e=[b.title,b.author,b.id,1,'a',0,'',0,'',0,1]; if (keep(e)) kept.push(e);
+        });
         /* One wrong letter: widen to one-edit matches before saying nothing. */
         if (kept.length < 6) {
           var extra = fuzzy(hits.length ? hits : [], needle);
@@ -2191,38 +2199,11 @@
            measured this cover as blank, so the card draws its typographic cover
            and never requests the image. Eight-field entries behave as before. */
         var blank = e[8] === 'b';
-        frag.appendChild(U.nfCard({ id: e[2], ident: e[2], src: 'ia', title: e[0], author: e[1], _lite: true, _rd: e[3] !== 0, blank: blank, hasText: e[9] === 1, playable: String(e[2]).indexOf('ia-audio:') === 0 }));
+        frag.appendChild(U.nfCard({ id: e[2], ident: e[2], src: 'ia', title: e[0], author: e[1], _lite: true, _rd: e[3] !== 0, _rightsVerified: e[10] === 1, blank: blank, hasText: e[9] === 1, playable: String(e[2]).indexOf('ia-audio:') === 0 }));
       });
       grid.appendChild(frag);
-      /* A thin local shelf gets live archive results underneath it. */
-      if (uniq.length < 12) liveSearch(1, true);
-      else { liveGrid.innerHTML = ''; liveMore.hidden = true; liveNote.hidden = true; }
+      liveGrid.replaceChildren(); liveMore.hidden = true; liveNote.hidden = true;
     }
-
-    /* --- live archive.org results, clearly separate and paged --- */
-    function liveSearch(pageNo, reset) {
-      st.iaPage = pageNo;
-      liveNote.hidden = false;
-      liveMore.hidden = true;
-      if (reset) liveGrid.innerHTML = '<p class="nf-note">' + (isAr() ? 'جارٍ البحث في الأرشيف…' : 'Searching the archive…') + '</p>';
-      var langQ = st.lang === 'ar' ? ' AND language:ara' : (st.lang === 'en' ? ' AND language:eng' : '');
-      var url = 'https://archive.org/advancedsearch.php?q=' + encodeURIComponent('(title:(' + st.q + ') OR creator:(' + st.q + ')) AND mediatype:texts' + langQ) +
-        '&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=year&fl[]=downloads&rows=20&page=' + pageNo + '&output=json';
-      fetch(url, { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
-        var docs = (d && d.response && d.response.docs) || [];
-        if (reset) liveGrid.innerHTML = '';
-        docs.forEach(function (doc) {
-          var book = { id: doc.identifier, ident: doc.identifier, src: 'ia', preferPage: true, title: doc.title || doc.identifier, author: Array.isArray(doc.creator) ? doc.creator[0] : (doc.creator || '') };
-          liveGrid.appendChild(U.nfCard(book));
-        });
-        if (!docs.length && reset) liveGrid.innerHTML = '<p class="nf-note">' + s('noResults') + '</p>';
-        liveMore.hidden = docs.length < 20;
-      }).catch(function () {
-        if (reset) liveGrid.innerHTML = '<p class="nf-note">' + (isAr() ? 'تعذر الوصول إلى الأرشيف.' : 'The archive did not answer.') + '</p>';
-        liveMore.hidden = true;
-      });
-    }
-    liveMore.addEventListener('click', function () { liveSearch(st.iaPage + 1, false); });
 
     var timer = null;
     input.addEventListener('input', function () {
@@ -2234,7 +2215,7 @@
         if (st.q.length >= 2) {
           clearTimeout(sugTimer);
           sugTimer = setTimeout(function () {
-            A.doSearch(st.q).then(function (hits) { if (input.value.trim() === st.q) showSuggest(hits, C.norm(st.q)); }).catch(function () {});
+            A.doSearch(st.q).then(function (hits) { if (input.value.trim() === st.q) showSuggest(hits.filter(keep), C.norm(st.q)); }).catch(function () {});
           }, 260);
         } else suggest.hidden = true;
         run();
@@ -2418,16 +2399,13 @@
     if (kind === 'list') {
       var p = U.profile();
       if (!p.list.length) { grid.appendChild(el('p', 'nf-note', s('noList'))); return; }
-      p.list.forEach(function (x) { grid.appendChild(U.nfCard({ id: x.id, ident: x.id, src: 'ia', title: x.title, author: x.author, cover: x.cover })); });
+      Promise.all(p.list.map(function (x) { return window.RSMapp.resolveBook(x.id); })).then(function (books) { books.filter(window.RSMapp.isReadable).forEach(function (b) { grid.appendChild(U.nfCard(b)); }); if (!grid.childNodes.length) grid.appendChild(el('p', 'nf-note', s('noList'))); });
       return;
     }
     var all = readJson('rsm4u.progress.v1', {}) || {};
     var ids = Object.keys(all).sort(function (a, b) { return (all[b].ts || 0) - (all[a].ts || 0); });
     if (!ids.length) { grid.appendChild(el('p', 'nf-note', s('noHistory'))); return; }
-    ids.forEach(function (id) {
-      var r = all[id];
-      grid.appendChild(U.nfCard({ id: id, ident: id, src: 'ia', title: r.title || id, author: r.author || '', cover: r.cover || '' }));
-    });
+    Promise.all(ids.slice(0, 100).map(function (id) { return window.RSMapp.resolveBook(id); })).then(function (books) { books.filter(window.RSMapp.isReadable).forEach(function (b) { grid.appendChild(U.nfCard(b)); }); if (!grid.childNodes.length) grid.appendChild(el('p', 'nf-note', s('noHistory'))); });
   }
 
   window.RSMnf.openSheet = sheet;
