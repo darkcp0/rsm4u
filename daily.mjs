@@ -10,6 +10,13 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
+
+/* The site and this importer share one rights gate: a comic keeps a full reader
+   only with public-domain or Creative Commons evidence in its own archive
+   metadata, and never for the publishers and series rights.js blocks. */
+const require = createRequire(import.meta.url);
+const rights = require('./rights.js');
 
 const args = process.argv.slice(2);
 const argOf = (name, dflt) => {
@@ -144,6 +151,24 @@ function bookFromDoc(doc, today) {
     downloads: doc.downloads || 0,
     added,
   };
+}
+
+/* Comics are metadata-only unless the item itself carries public-domain or
+   Creative Commons licence evidence, and never for a blocked publisher, series
+   or item. The verdict is stored on the entry so the site can gate the reader
+   without another request, and so rights-check.mjs can audit it.
+   A failed metadata call counts as no evidence: the comic stays metadata-only. */
+async function applyComicRights(b, today) {
+  let meta = null;
+  try {
+    meta = await getJson(`${IA}/metadata/${b.ident}`);
+  } catch (e) {
+    meta = null;
+  }
+  const v = rights.classify(b, meta);
+  b.rights = { status: v.status, evidence: v.evidence || '', reason: v.reason || '', checked: today };
+  b.readable = v.readable === true;
+  return b;
 }
 
 /* A book only enters the catalogue if it can really be read in the browser:
@@ -330,14 +355,22 @@ async function main() {
     addedEn++;
   });
   let addedComics = 0;
-  comicDocs.forEach((doc) => {
+  await pool(comicDocs, async (doc) => {
     if (!doc || !doc.identifier || !doc.title || store.books[doc.identifier]) return;
     const b = bookFromDoc(doc, today);
     b.lang = 'en'; b.ar = false; b.comic = true;
+    await applyComicRights(b, today);
     store.books[b.id] = b;
     addedComics++;
-  });
+  }, 6);
   log('books in catalogue', Object.keys(store.books).length, 'added this run', added, 'en', addedEn, 'comics', addedComics);
+
+  /* Re-check every comic already in the catalogue, so a stale entry, a hand
+     edit or a changed item cannot keep a reader it no longer earns. */
+  const comicsInStore = Object.values(store.books).filter((b) => b.comic);
+  log('re-checking comic rights', comicsInStore.length);
+  await pool(comicsInStore, async (b) => { await applyComicRights(b, today); }, 6);
+  log('comics with a reader', comicsInStore.filter((b) => b.readable === true).length);
 
   /* Verify readability, so nothing in the catalogue can dead-end. */
   /* Verify in batches: the archive rate-limits bulk metadata calls, so each run
