@@ -156,7 +156,16 @@
   }
 
   /* Page count: item metadata, then the IIIF manifest, then a bounded probe. */
+  function cachedPages(id) {
+    try { var v = localStorage.getItem('rsm4u.pages.' + id); return v ? parseInt(v, 10) : 0; } catch (e) { return 0; }
+  }
+  function rememberPages(id, n) {
+    try { if (n > 1) localStorage.setItem('rsm4u.pages.' + id, String(n)); } catch (e) {}
+  }
+
   function discoverPages(b) {
+    var known = cachedPages(b.id || b.ident);
+    if (known > 1) { total = known; return Promise.resolve(); }
     return fetch(metaUrl(), { cache: 'force-cache' })
       .then(function (r) { return r.json(); })
       .then(function (m) {
@@ -180,7 +189,7 @@
           total = count;
         });
       })
-      .then(function () { if (!total) throw new Error('no-pages'); });
+      .then(function () { if (!total) throw new Error('no-pages'); rememberPages(b.id || b.ident, total); });
   }
 
   function probePages(b) {

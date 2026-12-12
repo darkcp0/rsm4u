@@ -111,8 +111,14 @@
   /* Cards use the Internet Archive's fast thumbnail service; the page image
      is kept for the hero and the reader. */
   function coverFor(b) {
-    if (b && b.src === 'ia' && b.ident) return 'https://archive.org/services/img/' + b.ident;
+    /* The item's own first page is the real cover. The thumbnail service answers
+       with a generic placeholder for items without one, so it is only a fallback. */
+    if (b && b.src === 'ia' && b.ident) return 'https://archive.org/download/' + b.ident + '/page/n0.jpg';
     return b.cover || b.olCover || '';
+  }
+  function coverFallback(b) {
+    if (b && b.src === 'ia' && b.ident) return 'https://archive.org/services/img/' + b.ident;
+    return '';
   }
 
   /* Covers load only when the card is near the viewport: archive.org throttles
@@ -136,24 +142,28 @@
   /* Never leave a blank card: if the image has not arrived in time, draw one. */
   function paintArt(art, b) {
     var cover = coverFor(b);
+    var alt = coverFallback(b);
     var done = false;
-    function fallback() {
+    function drawn() {
       if (done) return;
       done = true;
       var old = art.querySelector('img');
       if (old) old.remove();
       if (!art.querySelector('.card-fallback')) art.appendChild(fallbackArt(b));
     }
-    if (!cover) { fallback(); return; }
+    if (!cover) { drawn(); return; }
     var img = document.createElement('img');
     img.loading = 'lazy';
     img.decoding = 'async';
     img.alt = '';
     img.addEventListener('load', function () { done = true; });
-    img.addEventListener('error', fallback);
+    img.addEventListener('error', function () {
+      if (alt) { img.src = alt; alt = ''; return; }
+      drawn();
+    });
     img.src = cover;
     art.appendChild(img);
-    setTimeout(function () { if (!done && (!img.complete || !img.naturalWidth)) fallback(); }, 6000);
+    setTimeout(function () { if (!done && (!img.complete || !img.naturalWidth)) drawn(); }, 8000);
   }
 
   function card(b, opts) {
