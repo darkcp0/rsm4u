@@ -22,7 +22,7 @@
 
    Usage: node daily.mjs [--root .] [--target 100000] [--new 400] [--mode auto]
 */
-import { readFile, writeFile, mkdir, readdir, rm, rename } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, readdir, readdirSync, rm, rename } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -534,7 +534,15 @@ async function loadAudioItems(today) {
    volumes that cleared both gates: the author's death year confirmed by a second
    source, and the edition's own record naming no translator, editor or adapter.
    The file is absent until that pass has run, and then nothing ships. */
-const ACO_PATH = path.join(DATA, 'aco-verified.json');
+const ACO_PATH = (() => {
+  const direct = path.join(DATA, 'aco-verified.json');
+  if (existsSync(direct)) return direct;
+  try {
+    const alt = readdirSync(DATA).filter((f) => /aco-verified.*\.json$/.test(f)).sort()[0];
+    if (alt) return path.join(DATA, alt);
+  } catch (e) {}
+  return direct;
+})();
 async function loadAcoItems(today) {
   if (!existsSync(ACO_PATH)) return [];
   let store = null;
