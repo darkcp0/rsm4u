@@ -363,7 +363,7 @@
     chips.appendChild(chipAll);
 
     var grid = el('div', 'grid');
-    var moreBtn = el('button', 'btn btn-ghost btn-small', 'المزيد');
+    var moreBtn = el('button', 'btn btn-ghost btn-small', I.getLang() === 'ar' ? 'المزيد' : 'More');
     moreBtn.type = 'button';
     moreBtn.style.margin = '22px auto 0';
     moreBtn.hidden = true;
