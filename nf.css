@@ -474,3 +474,13 @@ a:focus-visible, button:focus-visible, [tabindex]:focus-visible, input:focus-vis
 .nf-hero-drawn strong { font-size: 13px; line-height: 1.35; font-weight: 800; color: var(--text); }
 .nf-hero-drawn span { font-size: 11px; color: var(--muted); }
 .nf-hero-poster { position: relative; }
+
+/* ---------- provenance: a quiet source line, never a reading path ---------- */
+.nf-source, a.nf-source { display: inline-block; margin-top: 10px; font-size: 11.5px; color: var(--muted-dim);
+  text-decoration: none; border: 0; background: none; padding: 0; }
+.nf-source:hover, a.nf-source:hover { color: var(--muted); text-decoration: underline; }
+
+/* The brand mark sits on its own dark tile, so it survives on a light page. */
+.wordmark { display: inline-flex; align-items: center; gap: 9px; }
+.wordmark-mark { width: 28px; height: 28px; border-radius: 8px; display: block; flex: 0 0 auto; }
+@media (max-width: 700px) { .wordmark-mark { width: 24px; height: 24px; border-radius: 7px; } }
