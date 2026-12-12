@@ -170,7 +170,7 @@
   <button class="btn" id="next" type="button">التالي ›</button>
 </div>
 
-<script src="rights.js?v=3"></script>
+<script src="rights.js?v=4"></script>
 <script src="i18n.js"></script>
 <script src="catalog.js?v=7"></script>
 <script src="library.js"></script>
@@ -235,7 +235,9 @@
     pager.hidden = true;
   }
 
+  var acoPages = null;
   function pageUrl(i) {
+    if (acoPages) return acoPages[i] || ''; 
     return (book.page || ('https://archive.org/download/' + book.ident + '/page/n')) + i + '.jpg';
   }
   function metaUrl() {
@@ -277,7 +279,7 @@
       img.className = 'page-img';
       img.alt = '';
       img.onerror = function () {
-        if (page === 0 && !fellBack) { fellBack = true; openText(); return; }
+        if (!acoPages && page === 0 && !fellBack) { fellBack = true; openText(); return; }
         fail('<p>' + (I.getLang() === 'ar' ? 'تعذّر تحميل هذه الصفحة. يمكنك إعادة المحاولة أو العودة إلى الكتاب.' : 'This page could not be loaded. You can try again or go back.') + '</p><p><button type="button" id="retry-scan">' + (I.getLang() === 'ar' ? 'إعادة المحاولة' : 'Try again') + '</button></p>' + backToBook());
         document.getElementById('retry-scan').onclick = function () { img = null; show(page); };
       };
@@ -298,15 +300,18 @@
       pl.innerHTML = '<div class="spinner"></div><small>' + t('reader.loading') + '</small>';
       stage.appendChild(pl);
     }
-    var secondUrl = spreadFits() && page + 1 < (total || 1e9) ? pageUrl(page + 1) : null;
+    var secondUrl = !acoPages && spreadFits() && page + 1 < (total || 1e9) ? pageUrl(page + 1) : null;
     var reveal = function () {
       if (tok !== showTok) return;
-      img.src = url;
+      if (acoPages && pre0.naturalWidth) { img.replaceWith(pre0); pre0.className='page-img'; pre0.alt=''; pre0.style.width=zoom+'%'; pre0.onerror=img.onerror; img=pre0; }
+      else if (!acoPages) img.src = url;
+      else { img.onerror(); return; }
       if (img2) img2.src = secondUrl || '';
       img.classList.remove('fade-in');
       void img.offsetWidth;
       img.classList.add('fade-in');
       stage.classList.remove('is-loading');
+      if (acoPages) { addPages(1); savePos(); }
       var l = stage.querySelector('.pageload');
       if (l) l.remove();
     };
@@ -323,10 +328,9 @@
     }, 15000);
     applyFilters();
     updatePager();
-    var pre = new Image();
-    pre.src = pageUrl(page + (spreadFits() ? 2 : 1));
+    if (!acoPages) { var pre = new Image(); pre.src = pageUrl(page + (spreadFits() ? 2 : 1)); }
     window.scrollTo({ top: 0 });
-    if (mode === 'image' || mode === 'pdf') { addPages(1); savePos(); }
+    if (!acoPages && (mode === 'image' || mode === 'pdf')) { addPages(1); savePos(); }
   }
 
   /* Items with no page scans (born-digital books) ship a plain .txt in the item.
@@ -455,6 +459,33 @@
     });
   }
 
+  function openAco(b) {
+    var id = String(b.acoId || '');
+    var base = 'https://sites.dlib.nyu.edu/viewer/api/';
+    if (!/^\w+_aco\d+$/.test(id) || b.iiifManifest !== base+'presentation/books/'+id+'/manifest.json') { noReader(); return; }
+    fetch(b.iiifManifest,{signal:typeof AbortSignal.timeout==='function' ? AbortSignal.timeout(15000) : undefined}).then(function(r){
+      if(!r.ok) throw new Error('iiif'); return r.json();
+    }).then(function(m){
+      if(!Array.isArray(m.items) || !m.items.length) throw new Error('canvases');
+      var path = base+'image/books/'+id+'/';
+      var urls = m.items.map(function(c){
+        var p=c.items && c.items[0], a=p && p.items && p.items[0], body=a && a.body;
+        var service=body && body.service && body.service[0], source=service && service.id;
+        if(typeof source!=='string' || source.indexOf(path)!==0 || !/^\d+$/.test(source.slice(path.length))) return '';
+        return source+'/full/1200,/0/default.jpg';
+      });
+      if(urls.some(function(u){return !u;})) throw new Error('service');
+      acoPages=urls; total=urls.length; mode='image'; spread=false;
+      ['spread','mode','fontctl'].forEach(function(id){document.getElementById(id).style.display='none';});
+      var count=document.createElement('div'); count.className='embednote';
+      count.textContent=(I.getLang()==='ar' ? 'عدد الصفحات المصورة: ' : 'Scanned pages: ')+total;
+      stage.before(count); show(Math.min(total-1,resumeIndex(savedPos())));
+    }).catch(function(){
+      fail('<p>'+(I.getLang()==='ar' ? 'تعذّر تحميل صفحات هذا المجلد. يمكنك إعادة المحاولة.' : 'The volume could not be loaded. Try again.')+'</p><button class="btn" type="button" id="aco-retry">'+(I.getLang()==='ar' ? 'إعادة المحاولة' : 'Try again')+'</button>'+backToBook());
+      document.getElementById('aco-retry').onclick=function(){loading();openAco(b);};
+    });
+  }
+
   function openPublic() {
     lookupBook(id).then(function (b) {
       book = b;
@@ -469,6 +500,7 @@
         fail('<p>' + t('reader.rights') + '</p>' + backToBook());
       }
       function startReading() {
+        if (b.src === 'aco') { openAco(b); return; }
         /* A book the site itself hosts (the Telegram picks in data/books):
            open the PDF directly. There is no archive.org item behind it, so
            every archive path below would fail and show an empty panel. */
@@ -534,7 +566,7 @@
         }
       }
       if (gate && gate.knownTextBlock && gate.knownTextBlock(b)) { rightsBlocked(); return; }
-      if (b.metaOnly || (b.src && b.src !== 'ia' && b.src !== 'g')) { noReader(); return; }
+      if (b.metaOnly || (b.src && b.src !== 'ia' && b.src !== 'g' && b.src !== 'aco')) { noReader(); return; }
       if (!gate || !gate.allowsReader(b) || (window.RSMcat.publicLanguage && !window.RSMcat.publicLanguage(b))) { rightsBlocked(); return; }
       startReading();
     }).catch(function () {
@@ -1159,6 +1191,7 @@
   document.getElementById('f-contrast').value = filterState.contrast;
 
   document.getElementById('mode').addEventListener('click', function () {
+    if (acoPages) return;
     if (mode === 'vertical') {
       mode = 'image';
       document.getElementById('mode').textContent = '☰ عمودي';
