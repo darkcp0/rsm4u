@@ -27,6 +27,13 @@
       var al = a.toLowerCase(), bl = b.toLowerCase();
       if (al === bl || al.indexOf(bl) === 0 || bl.indexOf(al) === 0) t = a.length >= b.length ? a : b;
     }
+
+    var p2 = t.split(/\s+[-–—]\s+/);
+    if (p2.length === 2) {
+      var ar = /[\u0600-\u06FF]/, x = p2[0].trim(), y = p2[1].trim();
+      if (ar.test(x) && !ar.test(y) && y.split(/\s+/).length <= 6) t = x;
+      else if (ar.test(y) && !ar.test(x) && x.split(/\s+/).length <= 6) t = y;
+    }
     return t.replace(/\s{2,}/g, ' ').replace(/^[\s:;,.\-–—]+/, '').replace(/[\s:;,.\-–—]+$/, '').trim();
   }
   var state = {
