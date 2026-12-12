@@ -116,11 +116,12 @@
       L ? L.list() : Promise.resolve([])
     ]).then(function (res) {
       state.manifest = res[0];
-      state.manifest.shelves = (state.manifest.shelves || []).filter(function (s) { return s.id !== 'morocco-law'; });
+      state.manifest.shelves = (state.manifest.shelves || []).filter(function (s) { return s.id !== 'morocco-law' && (C.SHOW_ENGLISH_BOOKS || s.id !== 'en-all'); });
       (res[1].items || []).forEach(function (o) { state.overrides[o.id] = o; });
       state.verifiedEditions = (res[1].verifiedEditions || []).filter(isReadable);
       state.verifiedEditions.forEach(function (b) { state.books[b.id] = b; });
       state.library = res[2] || [];
+      document.querySelectorAll('[data-view=english]').forEach(function(a){a.hidden=!C.SHOW_ENGLISH_BOOKS;});
       state.ready = true;
     });
   }
@@ -169,7 +170,7 @@
   /* Books open in the reader unless the rights gate says otherwise. A search
      hit carries only its readable flag, so it never needs the full record. */
   function isReadable(b) {
-    if (!b || b.law === true) return false;
+    if (!b || b.law === true || (C.publicLanguage && !C.publicLanguage(b))) return false;
     if (b._lite) return !!(b._rightsVerified && b._rd === true);
     return !!(gate && gate.allowsReader(b));
   }
@@ -541,10 +542,11 @@
     var wrap = el('section', 'page');
     var head = el('div', 'results-head');
     head.appendChild(el('h1', 'results-title', t('nav.browse')));
-    head.appendChild(el('p', 'results-count', t('search.count', { n: (state.manifest.total || 0).toLocaleString(I.getLang() === 'ar' ? 'ar-MA' : 'en-US') })));
+    head.appendChild(el('p', 'results-count', t('search.count', { n: Object.keys(state.manifest.stats && state.manifest.stats.verifiedShelves || {}).reduce(function(n,k){return n + ((k !== 'en-all' || C.SHOW_ENGLISH_BOOKS) && k !== 'morocco-law' ? state.manifest.stats.verifiedShelves[k] : 0);},0).toLocaleString(I.getLang() === 'ar' ? 'ar-MA' : 'en-US') })));
     wrap.appendChild(head);
     var grid = el('div', 'shelf-grid');
-    var browseShelves = (state.manifest.shelves || []).slice();
+    var verified = state.manifest.stats && state.manifest.stats.verifiedShelves || {};
+    var browseShelves = (state.manifest.shelves || []).filter(function(s){return (verified[s.id] || 0) > 0;});
     var audioAt = browseShelves.findIndex(function (sh) { return sh.id === 'audio'; });
     if (audioAt > 0) browseShelves.unshift(browseShelves.splice(audioAt, 1)[0]);
     browseShelves.forEach(function (s) {
