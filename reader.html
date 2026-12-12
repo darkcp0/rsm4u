@@ -420,6 +420,7 @@
   function lookupBook(bookId) {
     var C = window.RSMcat;
     if (!C) return Promise.reject(new Error('missing'));
+    function fromShards() {
     return fetch(C.idxName(bookId), { cache: 'force-cache' })
       .then(function (r) { if (!r.ok) throw new Error('no-index'); return r.json(); })
       .then(function (map) {
@@ -434,6 +435,14 @@
             return b;
           });
       });
+    }
+    return fromShards().catch(function () {
+      return fetch('overrides.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (o) {
+        var book = (o.verifiedEditions || []).find(function (b) { return b.id === bookId; });
+        if (!book) throw new Error('missing');
+        return book;
+      });
+    });
   }
 
   function openPublic() {
