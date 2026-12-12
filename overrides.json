@@ -52,13 +52,62 @@
         "literature"
       ],
       "readable": true,
-      "cover": "https://archive.org/services/img/brokenwings00gibr_1",
+      "cover": "assets/1-rsm-brokenwings00gibr_1.jpg",
       "desc": "يروي جبران قصة حب يصطدم بسلطة الأسرة والمجتمع، ويستعيد بأسلوب شعري ما تركته تلك القصة في نفسه.",
       "rights": {
         "status": "pd",
         "evidence": "University of North Carolina copy of the original 1912 publication; Gibran died in 1931. See the Wikimedia Commons edition record and Moroccan Law 34-05, Art. 1 amending Art. 25(1).",
         "sources": [
           "https://archive.org/details/brokenwings00gibr_1",
+          "https://www.wipo.int/wipolex/en/text/191413"
+        ]
+      },
+      "manualFirst": true
+    },
+    {
+      "id": "spiritsrebelliou00gibr_0",
+      "ident": "spiritsrebelliou00gibr_0",
+      "src": "ia",
+      "title": "الأرواح المتمردة",
+      "author": "جبران خليل جبران",
+      "year": 1908,
+      "ar": true,
+      "genres": [
+        "stories",
+        "literature"
+      ],
+      "readable": true,
+      "cover": "assets/2-rsm-spiritsrebelliou00gibr_0.jpg",
+      "desc": "قصص عن أشخاص يواجهون سلطة العادات والمؤسسات، ويدافعون عن حريتهم في الاختيار.",
+      "rights": {
+        "status": "pd",
+        "evidence": "UNC original Arabic edition, New York 1908, confirmed on the scanned title page; Gibran died 1931. Morocco: Law 34-05 Art. 1 amending Art. 25(1).",
+        "sources": [
+          "https://archive.org/details/spiritsrebelliou00gibr_0",
+          "https://www.wipo.int/wipolex/en/text/191413"
+        ]
+      }
+    },
+    {
+      "id": "abookoftearsmirt00gibr",
+      "ident": "abookoftearsmirt00gibr",
+      "src": "ia",
+      "title": "دمعة وابتسامة",
+      "author": "جبران خليل جبران",
+      "year": 1914,
+      "ar": true,
+      "genres": [
+        "stories",
+        "literature"
+      ],
+      "readable": true,
+      "cover": "assets/3-rsm-abookoftearsmirt00gibr.jpg",
+      "desc": "مجموعة من النصوص الأدبية تتأمل الحب والفقد والأمل، وتتنقل بين الحكاية والنثر الشعري.",
+      "rights": {
+        "status": "pd",
+        "evidence": "UNC original Arabic edition, New York 1914, confirmed on the scanned title page; Gibran died 1931. Morocco: Law 34-05 Art. 1 amending Art. 25(1).",
+        "sources": [
+          "https://archive.org/details/abookoftearsmirt00gibr",
           "https://www.wipo.int/wipolex/en/text/191413"
         ]
       }
