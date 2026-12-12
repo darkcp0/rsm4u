@@ -651,7 +651,9 @@ const TG_OWN_PATH = (() => {
     for (const f of alts) {
       try {
         const d = JSON.parse(readFileSync(path.join(DATA, f), 'utf8'));
-        const n = Array.isArray(d.posts) ? d.posts.length : 0;
+        const posts = Array.isArray(d.posts) ? d.posts : [];
+        /* The freshest export wins: more covers first, then more posts. */
+        const n = posts.filter((p) => p && p.cover).length * 100000 + posts.length;
         if (n > bestN) { bestN = n; best = f; }
       } catch (e) {}
     }
