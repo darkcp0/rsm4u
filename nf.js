@@ -475,7 +475,7 @@
 
   function fillRow(scroller, books, opts) {
     opts = opts || {};
-    var list = (books || []).filter(function (b) { return b && b.id && (A.isReadable(b) || b.playable && b.lang === 'ar'); });
+    var list = (books || []).filter(function (b) { return b && b.id && (A.isReadable(b) || b.playable && b.lang === 'ar' && b.humanQualityReviewed === true); });
     if (!list.length) { scroller.innerHTML = ''; scroller.appendChild(el('p', 'nf-note', s('noResults'))); return; }
     scroller.replaceChildren();
     var frag = document.createDocumentFragment();
@@ -583,7 +583,7 @@
           if (u.protocol === 'https:' && /(^|\.)archive\.org$/.test(u.hostname) && !u.username && !u.password) cover = u.href;
         } catch (e) {}
         return { id: r.id, ident: ident, src: 'ia-audio', title: r.title, author: r.author || '', cover: cover || C.coverUrl(ident),
-          lang: r.lang || '', desc: r.desc || '', audio: { d: r.duration || r.d || 0, tc: r.trackCount || r.tc || 0 }, playable: true, _lite: true, _rd: false };
+          lang: r.lang || '', desc: r.desc || '', audio: { d: r.duration || r.d || 0, tc: r.trackCount || r.tc || 0 }, playable: true, humanQualityReviewed:true, _lite: true, _rd: false };
       }).filter(Boolean).sort(function (a, b) { return Number(b.lang === 'ar') - Number(a.lang === 'ar'); });
     }
     audioFrontReq = fetch('data/audio-front.json', { cache: 'no-cache' }).then(function (r) {
@@ -594,7 +594,7 @@
 
   function triples(list) {
     return (list || []).map(function (r) {
-      if (Array.isArray(r)) return { id: r[2], ident: r[2], src: r[5] || 'ia', title: r[0], author: r[1] || '', cover: r[3] || '', blank: r[4] === 'b', _lite: true, _rd: r[6] === 1, playable: String(r[2]).indexOf('ia-audio:') === 0 };
+      if (Array.isArray(r)) return { id: r[2], ident: r[2], src: r[5] || 'ia', title: r[0], author: r[1] || '', cover: r[3] || '', blank: r[4] === 'b', _lite: true, _rd: r[6] === 1, _rightsVerified: r[6] === 1, playable: String(r[2]).indexOf('ia-audio:') === 0 };
       return r;
     }).filter(function (b) { return b && b.id; });
   }
@@ -1026,13 +1026,13 @@
     if ((manifest.stats && manifest.stats.verifiedTotal || 0) >= 5) plan.push({ key: 'picks', title: s('picks'), lazy: loadPicks, strict: true });
 
     ROWS.forEach(function (r) {
-      if (r.id === 'medicine' || r.id === 'religion' || !A.shelfById || !A.shelfById(r.id)) return;
+      if (['medicine','religion','philosophy','en-all','comics','magazines'].indexOf(r.id) >= 0 || !A.shelfById || !A.shelfById(r.id)) return;
       var available = manifest.stats && manifest.stats.verifiedShelves;
       if (!available || (available[r.id] || 0) < 5) return;
       plan.push({ key: r.id, title: shelfLabel(r.id), blurb: SHELF_BLURB[r.id] || '', lazy: function () { return shelfBooks(r.id, 60); }, more: '#/shelf/' + encodeURIComponent(r.id), strict: true });
     });
 
-    ['medicine', 'religion'].forEach(function (id) {
+    ['en-all','comics','magazines','medicine','religion','philosophy'].forEach(function (id) {
       var shelf = A.shelfById(id);
       if (!shelf || !manifest.stats || !manifest.stats.verifiedShelves || (manifest.stats.verifiedShelves[id] || 0) < 5) return;
       plan.push({ key: id, title: shelfLabel(id), blurb: I.getLang() === 'ar' ? SHELF_BLURB[id] : '',
@@ -1095,7 +1095,7 @@
           blurb: I.getLang() === 'ar' ? SHELF_BLURB[r.id] || '' : '', curated: true,
           lazy: function () { return curatedBooks(r.items); }, more: '#/shelf/' + encodeURIComponent(r.id) };
       });
-      var genreOrder = ['novel-action','novel-mystery','novel-thriller','novel-fantasy','novel-adventure','novel-scifi'];
+      var genreOrder = ['novel-action','novel-mystery','novel-thriller','novel-fantasy','novel-adventure','novel-scifi','novel-horror','novel-romance'];
       var novels = genreOrder.map(function (id) { return curated.find(function (r) { return r.key === id; }); }).filter(Boolean);
       var other = curated.filter(function (r) { return genreOrder.indexOf(r.key) < 0; });
       if (classicsRow && !other.some(function (r) { return r.title === classicsRow.title; })) other.unshift(classicsRow);
@@ -1106,7 +1106,7 @@
         rows.insertBefore(shell.sec, sentinel);
         function paint(books) {
           if (!shell.sec.isConnected) return;
-          books = (books || []).filter(function (b) { return A.isReadable(b) || b.playable && b.lang === 'ar'; });
+          books = (books || []).filter(function (b) { return A.isReadable(b) || b.playable && b.lang === 'ar' && b.humanQualityReviewed === true; });
           if (!books.length || (books.length < 5 && item.key !== 'legends' && !item.personal)) { shell.sec.remove(); return; }
           U.fillRow(shell.scroller, item.curated ? books : balanced(books, { want: item.limit || 18, tally: pageAuthors, personal: item.personal }),
             { strict: item.strict, preserve: item.curated });
@@ -1131,7 +1131,7 @@
   function curatedBooks(items) {
     /* Only visible rows resolve their own titles; keep the feed's order. */
     return Promise.all(triples(items).map(function (thin) {
-      if (thin._rightsVerified && thin.cover) return Promise.resolve(thin);
+      if (thin._rightsVerified) return Promise.resolve(thin);
       return A.resolveBook(thin.id).catch(function () { return null; });
     })).then(function (books) { return books.filter(function (b) { return b && !b.hidden && A.isReadable(b); }); });
   }
