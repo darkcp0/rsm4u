@@ -21,9 +21,9 @@
       newest: 'أضيف حديثاً', popular: 'الأكثر قراءة', trending: 'رائج عندك', picks: 'اختيارات المحرر', legends: 'الأساطير',
       yourList: 'قائمتي', searchTitle: 'بحث', searchPlaceholder: 'ابحث عن كتاب أو رواية أو مانجا…',
       all: 'الكل', cat: 'القسم', lang: 'اللغة', status: 'الحالة', author: 'المؤلف',
-      arabic: 'عربي', english: 'إنجليزي', free: 'متاح للقراءة', metaOnly: 'بطاقة فقط',
+      arabic: 'عربي', english: 'إنجليزي', free: 'متاح للقراءة', metaOnly: 'غير متاح للقراءة',
       results: 'نتيجة', noResults: 'لا توجد نتائج. جرّب كلمة أخرى.', searching: 'جارٍ البحث…',
-      pages: 'صفحة', pagesUnknown: 'عدد الصفحات غير معروف', noRating: 'بلا تقييم', rating: 'تقييم',
+      pages: 'صفحة', pagesUnknown: 'عدد الصفحات غير معروف', noRating: 'بلا تقييم', rating: 'تقييمك', audio: 'روايات مسموعة', listen: 'استمع الآن', personalRating: 'تقييمك على هذا الجهاز', clearRating: 'حذف تقييمك',
       started: 'بديتي', continueFrom: 'متابعة من صفحة', fromStart: 'من البداية',
       volumes: 'المجلدات والفصول', singleVolume: 'نسخة واحدة', series: 'سلسلة', volume: 'مجلد', issue: 'عدد',
       chaptersNote: 'هاد الكتاب ما فيهش فصول مسجلة فالأرشيف، كنعرضو النسخة كاملة.',
@@ -44,7 +44,7 @@
       all: 'All', cat: 'Category', lang: 'Language', status: 'Status', author: 'Author',
       arabic: 'Arabic', english: 'English', free: 'Free to read', metaOnly: 'Metadata only',
       results: 'results', noResults: 'Nothing found. Try another word.', searching: 'Searching…',
-      pages: 'pages', pagesUnknown: 'Page count unknown', noRating: 'No rating', rating: 'Rating',
+      pages: 'pages', pagesUnknown: 'Page count unknown', noRating: 'No rating', rating: 'Your rating', audio: 'Audiobooks', listen: 'Listen now', personalRating: 'Your rating on this device', clearRating: 'Remove your rating',
       started: 'Started', continueFrom: 'Resume at page', fromStart: 'From the start',
       volumes: 'Volumes and chapters', singleVolume: 'Single volume', series: 'Series', volume: 'Vol.',
       issue: 'Issue', chaptersNote: 'This item has no recorded chapters in the archive; the whole copy is shown.',
@@ -91,6 +91,37 @@
     return p;
   }
   function saveProfile(p) { writeJson(PKEY, p); }
+  var ratingsKey = 'rsm4u.ratings.v1';
+  var ratings = readJson(ratingsKey, {}) || {};
+  function ratingOf(id) {
+    var k = 'id:' + id, n = Number(ratings[k]);
+    return Number.isInteger(n) && n >= 1 && n <= 5 ? n : 0;
+  }
+  function ratingText(id) { var n = ratingOf(id); return n ? s('rating') + ': ★ ' + num(n) + '/5' : ''; }
+  function personalStars(id) {
+    var group = el('div', 'nf-personal-rating'), label = el('div', 'nf-personal-label', s('personalRating'));
+    var stars = el('div', 'nf-personal-stars'), buttons = [];
+    stars.setAttribute('role', 'group'); stars.setAttribute('aria-label', s('personalRating'));
+    var status = el('span', 'nf-personal-value'); status.setAttribute('aria-live', 'polite');
+    var clear = el('button', 'nf-rating-clear', s('clearRating')); clear.type = 'button';
+    function paint() {
+      var n = ratingOf(id);
+      buttons.forEach(function (b, i) { b.textContent = i < n ? '★' : '☆'; b.setAttribute('aria-pressed', String(i + 1 === n)); });
+      clear.hidden = !n; status.textContent = n ? num(n) + '/5' : s('noRating');
+    }
+    function set(n) {
+      var k = 'id:' + id;
+      if (n) ratings[k] = n; else delete ratings[k];
+      writeJson(ratingsKey, ratings); paint();
+    }
+    for (var n = 1; n <= 5; n++) (function (v) {
+      var b = el('button', 'nf-rate-star'); b.type = 'button';
+      b.setAttribute('aria-label', isAr() ? num(v) + ' من 5 نجوم' : v + ' of 5 stars');
+      b.addEventListener('click', function () { set(v); }); stars.appendChild(b); buttons.push(b);
+    })(n);
+    clear.addEventListener('click', function () { set(0); buttons[0].focus(); });
+    group.append(label, stars, status, clear); paint(); return group;
+  }
 
   /* Reading positions, shared with reader.html through one key. */
   var GKEY = 'rsm4u.progress.v1';
@@ -147,7 +178,7 @@
     toastTimer = setTimeout(function () { wrap.hidden = true; }, 2600);
   }
 
-  /* ---------- archive metadata (pages, series, rating) ---------- */
+  /* ---------- archive metadata (pages and series) ---------- */
   var metaCache = {};
   function iaMeta(id) {
     if (!id) return Promise.resolve(null);
@@ -159,8 +190,6 @@
         var files = (m && m.files) || [];
         var out = {
           pages: parseInt(md.imagecount, 10) || 0,
-          rating: parseFloat(md.avg_rating || md.rating) || 0,
-          reviews: parseInt(md.num_reviews, 10) || 0,
           lang: String(md.language || ''),
           series: String(md.series || ''),
           volume: String(md.volume || md.issue || ''),
@@ -388,6 +417,11 @@
     a.appendChild(artBox);
     a.appendChild(el('div', 'nf-card-title', U.titleOf(book)));
     if (book.author) a.appendChild(el('div', 'nf-card-sub', book.author));
+    if (ratingText(book.id)) a.appendChild(el('div', 'nf-card-sub nf-card-rating', ratingText(book.id)));
+    if (book.playable && book.audio) {
+      var len = audioDuration(book.audio.d);
+      if (len) a.appendChild(el('div', 'nf-card-sub nf-card-duration', len));
+    }
     return a;
   }
 
@@ -481,7 +515,14 @@
     return clean || raw;
   }
 
-  window.RSMnf._util = { el: el, s: s, num: num, plain: plain, titleOf: titleOf, withCovers: withCovers, coverProbe: coverProbe, blankCover: blankCover, art: art, toast: toast, coverOf: coverOf, iaMeta: iaMeta, nfCard: nfCard, rowShell: rowShell, fillRow: fillRow, skeletonRow: skeletonRow, progressOf: progressOf, saveProgress: saveProgress, profile: profile, saveProfile: saveProfile, inList: inList, toggleList: toggleList, noteOpen: noteOpen };
+  function audioDuration(seconds) {
+    var n = Math.round(Number(seconds));
+    if (!Number.isFinite(n) || n < 1) return '';
+    var h = Math.floor(n / 3600), m = Math.floor(n % 3600 / 60), sec = n % 60;
+    function two(v) { return String(v).padStart(2, '0'); }
+    return h ? h + ':' + two(m) + ':' + two(sec) : m + ':' + two(sec);
+  }
+  window.RSMnf._util = { personalStars: personalStars, ratingText: ratingText, audioDuration: audioDuration, el: el, s: s, num: num, plain: plain, titleOf: titleOf, withCovers: withCovers, coverProbe: coverProbe, blankCover: blankCover, art: art, toast: toast, coverOf: coverOf, iaMeta: iaMeta, nfCard: nfCard, rowShell: rowShell, fillRow: fillRow, skeletonRow: skeletonRow, progressOf: progressOf, saveProgress: saveProgress, profile: profile, saveProfile: saveProfile, inList: inList, toggleList: toggleList, noteOpen: noteOpen };
 })();
 
 /* ---------- homepage: hero + rows ---------- */
@@ -549,6 +590,30 @@
       .then(function (j) { homeJson = j || { rows: [] }; return homeJson; })
       .catch(function () { homeJson = { rows: [] }; return homeJson; });
     return homeReq;
+  }
+
+  var audioFrontReq;
+  function loadAudioFront() {
+    var shelf = A.shelfById && A.shelfById('audio');
+    if (!shelf || !shelf.count) return Promise.resolve([]);
+    if (audioFrontReq) return audioFrontReq;
+    function compact(records) {
+      return (Array.isArray(records) ? records : []).slice(0, 24).map(function (r) {
+        if (!r || r.lang !== 'ar' || typeof r.id !== 'string' || r.id.indexOf('ia-audio:') !== 0 || !r.title) return null;
+        var ident = r.id.slice(9);
+        var cover = '';
+        try {
+          var u = new URL(r.cover);
+          if (u.protocol === 'https:' && /(^|\.)archive\.org$/.test(u.hostname) && !u.username && !u.password) cover = u.href;
+        } catch (e) {}
+        return { id: r.id, ident: ident, src: 'ia-audio', title: r.title, author: r.author || '', cover: cover || C.coverUrl(ident),
+          lang: r.lang || '', desc: r.desc || '', audio: { d: r.duration || r.d || 0, tc: r.trackCount || r.tc || 0 }, playable: true, _lite: true, _rd: false };
+      }).filter(Boolean).sort(function (a, b) { return Number(b.lang === 'ar') - Number(a.lang === 'ar'); });
+    }
+    audioFrontReq = fetch('data/audio-front.json', { cache: 'no-cache' }).then(function (r) {
+      if (!r.ok) throw new Error('missing'); return r.json();
+    }).then(function (j) { return compact(Array.isArray(j) ? j : j.items); }).catch(function () { return []; });
+    return audioFrontReq;
   }
 
   function triples(list) {
@@ -738,8 +803,8 @@
     return (bits.join(' · ') ? bits.join(' · ') + ' — ' : '') + tail;
   }
 
-  function renderHero(manifest, mount, curated) {
-    var cands = heroCandidates(manifest, curated);
+  function renderHero(manifest, mount, curated, audio) {
+    var cands = audio ? curated.slice(0, 5) : heroCandidates(manifest, curated);
     if (!cands.length) return;
     var hero = el('section', 'nf-hero');
     var bg = el('div', 'nf-hero-bg');
@@ -751,7 +816,7 @@
 
     var inner = el('div', 'nf-hero-inner');
     var copy = el('div', 'nf-hero-copy');
-    var kicker = el('span', 'nf-kicker', s('featured'));
+    var kicker = el('span', 'nf-kicker', s(audio ? 'audio' : 'featured'));
     var h1 = el('h1');
     var tagline = el('p', 'nf-hero-tagline', isAr2()
       ? 'مكتبة عربية مفتوحة: أكثر من 100 ألف كتاب ورواية وقصص مصورة، تُقرأ كاملة داخل الصفحة.'
@@ -759,6 +824,7 @@
     var sub = el('p', 'nf-hero-sub');
     var meta = el('div', 'nf-hero-meta');
     var actions = el('div', 'nf-hero-actions');
+    if (audio) tagline.textContent = isAr2() ? 'استمع إلى التسجيلات كاملة داخل الموقع.' : 'Listen to full recordings without leaving the site.';
     copy.appendChild(kicker); copy.appendChild(h1); copy.appendChild(tagline); copy.appendChild(sub); copy.appendChild(meta); copy.appendChild(actions);
     inner.appendChild(copy);
 
@@ -791,7 +857,12 @@
       read.innerHTML = '<svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor" stroke="none"/></svg>';
       read.appendChild(document.createTextNode(prog ? s('resume') : s('read')));
       read.addEventListener('click', function () { U.noteOpen(book.id); });
-      if (!A.isReadable || A.isReadable(book)) actions.appendChild(read);
+      if (audio) {
+        read.href = '#/book/' + encodeURIComponent(book.id);
+        read.lastChild.textContent = s('listen');
+        read.addEventListener('click', function () { window.__nfAudioStart = book.id; });
+      }
+      if (audio || !A.isReadable || A.isReadable(book)) actions.appendChild(read);
 
       var listBtn = el('button', 'nf-btn is-ghost' + (U.inList(book.id) ? ' is-on' : ''));
       listBtn.type = 'button';
@@ -806,9 +877,9 @@
       actions.appendChild(listBtn);
 
       var det = el('a', 'nf-btn is-ghost');
-      det.href = '#/book/' + encodeURIComponent(book.id);
+      det.href = audio ? '#/shelf/audio' : '#/book/' + encodeURIComponent(book.id);
       det.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>';
-      det.appendChild(document.createTextNode(s('details')));
+      det.appendChild(document.createTextNode(s(audio ? 'more' : 'details')));
       actions.appendChild(det);
     }
 
@@ -817,8 +888,15 @@
       var b = cands[index];
       Array.prototype.forEach.call(dots.children, function (d, k) { d.classList.toggle('is-on', k === index); });
       h1.textContent = U.titleOf(b);
-      sub.textContent = composedBlurb(b);
+      sub.textContent = audio ? (b.desc || b.author || '') : (b.desc || composedBlurb(b));
       meta.innerHTML = '';
+      if (audio) {
+        var d = U.audioDuration(b.audio.d);
+        if (d) meta.appendChild(el('span', 'nf-pill nf-card-duration', d));
+        if (b.audio.tc) meta.appendChild(el('span', 'nf-pill', num(b.audio.tc) + (isAr2() ? ' مسارًا' : ' tracks')));
+        if (b.lang) meta.appendChild(el('span', 'nf-pill', String(b.lang).toUpperCase()));
+      }
+      if (U.ratingText(b.id)) meta.appendChild(el('span', 'nf-pill', U.ratingText(b.id)));
       paintActions(b);
       var cover = b.blank ? '' : U.coverOf(b);
       /* A measured-blank cover is not requested at all: the poster shows the
@@ -847,7 +925,8 @@
         else bgImg.style.display = '';
       };
       bgImg.onerror = function () { bgImg.removeAttribute('src'); bgImg.style.display = 'none'; };
-      bgImg.src = cover || '';
+      if (cover) bgImg.src = cover; else bgImg.removeAttribute('src');
+      if (audio) return;
 
       /* The blurb and the numbers come from the archive, once per slide. */
       var seq = index;
@@ -861,7 +940,7 @@
         var bits = [];
         if (b.author) bits.push(b.author);
         if (m && m.pages > 1) bits.push(num(m.pages) + ' ' + s('pages'));
-        if (m && m.rating > 0) bits.push('★ ' + m.rating.toFixed(1));
+        if (U.ratingText(b.id)) bits.push(U.ratingText(b.id));
         if (m && m.lang) bits.push(m.lang.toUpperCase());
         meta.innerHTML = '';
         bits.forEach(function (t, k) {
@@ -897,11 +976,17 @@
     /* The hero waits for the curated list: famous novels and literature only. */
     var heroMount = el('div');
     main.appendChild(heroMount);
-    loadLegends().then(function (list) {
-      if (list.some(function (b) { return heroTitleOk(b) && (!A.isReadable || A.isReadable(b)); })) return list;
-      var pick = manifest.featured && manifest.featured.id;
-      return pick ? A.resolveBook(pick).then(function (b) { return b ? [b] : list; }) : list;
-    }).then(function (list) { if (heroMount.isConnected) renderHero(manifest, heroMount, list); });
+    var audioFront = loadAudioFront();
+    audioFront.then(function (books) {
+      if (!heroMount.isConnected) return;
+      var options = books.filter(function (b) { return heroTitleOk(b) && b.cover; });
+      if (options.length) { renderHero(manifest, heroMount, options, true); return; }
+      loadLegends().then(function (list) {
+        if (list.some(function (b) { return heroTitleOk(b) && (!A.isReadable || A.isReadable(b)); })) return list;
+        var pick = manifest.featured && manifest.featured.id;
+        return pick ? A.resolveBook(pick).then(function (b) { return b ? [b] : list; }) : list;
+      }).then(function (list) { if (heroMount.isConnected) renderHero(manifest, heroMount, list, false); });
+    });
     /* Coming back from a book: put the reader back where they were. */
     if (homeScroll > 0) {
       var restore = homeScroll;
@@ -916,6 +1001,7 @@
     var plan = [];
     /* The most famous and legendary novels open the page, above the reader's
        own rows: it is the first thing anyone sees when the site loads. */
+    if (A.shelfById('audio')) plan.push({ key: 'audio', title: s('audio'), more: '#/shelf/audio', lazy: function () { return audioFront; }, curated: true });
     plan.push({ key: 'legends', title: s('legends'), lazy: loadLegends, curated: true });
     var prog = U.progressOf ? null : null;
     var progress = window.RSMnf._util.progressOf;
@@ -1167,12 +1253,7 @@
     p.setAttribute('aria-label', book.title || '');
 
     var top = el('div', 'nf-pop-top');
-    var artBox = el('div', 'nf-pop-art');
-    var img = document.createElement('img');
-    img.alt = '';
-    img.src = U.coverOf(book);
-    img.addEventListener('error', function () { artBox.remove(); });
-    artBox.appendChild(img);
+    var artBox = U.art(book, 'nf-pop-art');
     top.appendChild(artBox);
 
     var copy = el('div', 'nf-pop-copy');
@@ -1232,10 +1313,10 @@
       var m = res[0], text = res[1] || (m && m.desc) || '';
       meta.innerHTML = '';
       if (m && m.pages > 1) meta.appendChild(el('span', 'nf-pill', num(m.pages) + ' ' + s('pages')));
-      if (m && m.rating > 0) meta.appendChild(el('span', 'nf-pill', '★ ' + m.rating.toFixed(1) + (m.reviews ? ' (' + num(m.reviews) + ')' : '')));
+      if (U.ratingText(book.id)) meta.appendChild(el('span', 'nf-pill', U.ratingText(book.id))); 
       if (m && m.lang) meta.appendChild(el('span', 'nf-pill', m.lang.toUpperCase()));
-      var ok = A.isReadable ? A.isReadable(book) : true;
-      meta.appendChild(el('span', 'nf-pill ' + (ok ? 'is-ok' : 'is-off'), ok ? s('free') : s('metaOnly')));
+      var ok = book.playable || (A.isReadable ? A.isReadable(book) : true);
+      meta.appendChild(el('span', 'nf-pill ' + (ok ? 'is-ok' : 'is-off'), book.playable ? s('audio') : ok ? s('free') : s('metaOnly')));
       desc.textContent = plain(text).slice(0, 220);
       place(p, anchor);
     });
@@ -1415,7 +1496,7 @@
         ['genre', T('التصنيف', 'Genre')],
         ['pages', T('الطول', 'Length')],
         ['state', T('الحالة', 'Status')],
-        ['rating', T('التقييم', 'Rating')],
+        ['rating', s('rating')],
         ['mood', T('الانطباع', 'In one line')]
       ];
       var cells = {};
@@ -1456,10 +1537,10 @@
       [book, b].forEach(function (x, i) {
         var t = titleOf(x);
         U.iaMeta(x.ident || x.id).then(function (m) {
-          if (!m) { cells.state[i].textContent = '—'; cells.rating[i].textContent = '—'; cells.mood[i].textContent = '—'; }
+          if (!m) { cells.state[i].textContent = '—'; cells.rating[i].textContent = U.ratingText(x.id) || s('noRating'); cells.mood[i].textContent = '—'; }
           else {
             cells.state[i].textContent = m.series ? (s('series') + ': ' + String(m.series).slice(0, 28)) : s('singleVolume');
-            cells.rating[i].textContent = m.rating ? '★ ' + m.rating.toFixed(1) + (m.reviews ? ' (' + num(m.reviews) + ')' : '') : '—';
+            cells.rating[i].textContent = U.ratingText(x.id) || s('noRating');
             var d = plain(m.desc || '').trim();
             if (d && d.indexOf(t) === 0) d = d.slice(t.length).replace(/^[\s:،.-]+/, '');
             if (d) cells.mood[i].textContent = (d.split(/[.!؟\n]/)[0] || '').slice(0, 90);
@@ -1471,7 +1552,7 @@
             } else cells.mood[i].textContent = '—';
           }
         }).catch(function () {
-          cells.state[i].textContent = '—'; cells.rating[i].textContent = '—'; cells.mood[i].textContent = '—';
+          cells.state[i].textContent = '—'; cells.rating[i].textContent = U.ratingText(x.id) || s('noRating'); cells.mood[i].textContent = '—';
         });
         pageCount(x).then(function (n) {
           cells.pages[i].textContent = n > 1 ? num(n) + ' ' + s('pages') : '—';
@@ -1620,6 +1701,7 @@
     meta.appendChild(pill(readable ? s('free') : s('metaOnly'), readable ? 'is-ok' : 'is-off'));
     meta.appendChild(pill(s('searching')));
     copy.appendChild(meta);
+    copy.appendChild(U.personalStars(book.id));
 
     if (prog && prog.total > 1) {
       var line = el('div', 'nf-progress-line');
@@ -1667,14 +1749,6 @@
     actions.appendChild(cmpBtn);
 
     copy.appendChild(actions);
-    /* Provenance only: reading happens in the reader, so the source is a quiet
-       line at the foot of the copy, never a button next to اقرأ الآن. */
-    var src = el('a', 'nf-source', s('source'));
-    src.href = book.details || ('https://archive.org/details/' + encodeURIComponent(book.ident || book.id));
-    src.target = '_blank';
-    src.rel = 'noopener';
-    copy.appendChild(src);
-
     var desc = el('p', 'nf-title-desc is-loading', s('searching'));
     copy.appendChild(desc);
     inner.appendChild(copy);
@@ -1706,7 +1780,6 @@
       meta.innerHTML = '';
       meta.appendChild(pill(readable ? s('free') : s('metaOnly'), readable ? 'is-ok' : 'is-off'));
       if (m && m.pages > 1) meta.appendChild(pill(num(m.pages) + ' ' + s('pages')));
-      if (m && m.rating > 0) meta.appendChild(pill('★ ' + m.rating.toFixed(1) + (m.reviews ? ' (' + num(m.reviews) + ')' : '')));
       if (m && m.lang) meta.appendChild(pill(m.lang.toUpperCase()));
       if (book.year) meta.appendChild(pill(String(book.year)));
       (book.genres || []).slice(0, 3).forEach(function (g) {
@@ -1773,13 +1846,7 @@
   var I = window.RSMi18n, A = window.RSMapp, U = window.RSMnf._util;
   var el = U.el;
   function text(ar, en) { return I.getLang() === 'ar' ? ar : en; }
-  function duration(seconds) {
-    var n = Math.round(Number(seconds));
-    if (!Number.isFinite(n) || n < 1) return '';
-    var h = Math.floor(n / 3600), m = Math.floor(n % 3600 / 60), sec = n % 60;
-    function two(v) { return String(v).padStart(2, '0'); }
-    return h ? h + ':' + two(m) + ':' + two(sec) : m + ':' + two(sec);
-  }
+  var duration = U.audioDuration;
   function validUrl(candidate) {
     try {
       var u = new URL(candidate);
@@ -1803,7 +1870,8 @@
     var more = el('button', 'nf-btn is-ghost', text('عرض المزيد', 'Show more')); more.type = 'button'; page.appendChild(more);
     main.replaceChildren(page);
     if (!shelf || !shelf.count) { note.textContent = text('لا توجد تسجيلات متاحة بعد.', 'No recordings are available yet.'); more.hidden = true; return; }
-    head.appendChild(el('p', 'results-count', U.num(shelf.count) + ' ' + text('تسجيل', 'recordings')));
+    var countLine = el('p', 'results-count'); head.appendChild(countLine);
+    var shown = 0;
     var offset = 0;
     function load() {
       if (more.disabled || offset >= shelf.count) return;
@@ -1813,13 +1881,13 @@
         if (!page.isConnected) return;
         var frag = document.createDocumentFragment();
         books.forEach(function (b) {
-          if (!b.playable || !tracks(b).length) return;
-          var card = U.nfCard(b);
-          var info = el('div', 'nf-card-sub', duration(b.audio.d) || ''); info.dir = 'ltr';
-          card.appendChild(info); frag.appendChild(card);
+          if (b.lang !== 'ar' || !b.playable || !tracks(b).length) return;
+          frag.appendChild(U.nfCard(b)); shown++;
         });
         grid.appendChild(frag); offset += limit;
-        note.textContent = ''; more.hidden = offset >= shelf.count;
+        countLine.textContent = shown ? U.num(shown) + ' ' + text('تسجيل معروض', 'recordings shown') : '';
+        more.hidden = offset >= shelf.count;
+        note.textContent = !shown && more.hidden ? text('لا توجد روايات عربية مسموعة بعد.', 'No Arabic audiobooks are available yet.') : '';
       }).catch(function () { note.textContent = text('تعذر تحميل التسجيلات. حاول مجددًا.', 'Could not load recordings. Try again.'); })
         .finally(function () { more.disabled = false; });
     }
@@ -1832,12 +1900,13 @@
     main.replaceChildren(page);
     A.resolveBook(id).then(function (b) {
       if (!page.isConnected) return;
-      var list = b && b.playable ? tracks(b) : [];
+      var list = b && b.lang === 'ar' && b.playable ? tracks(b) : [];
       if (!list.length) { status.textContent = text('لا يتوفر تسجيل قابل للتشغيل.', 'No playable recording is available.'); return; }
       var summary = el('div', 'nf-audio-heading'); summary.appendChild(U.art(b, 'nf-title-art'));
       var copy = el('div'); copy.appendChild(el('h1', 'results-title', U.titleOf(b)));
       if (b.author) copy.appendChild(el('p', 'nf-title-sub', b.author));
       copy.appendChild(el('p', 'nf-note', [duration(b.audio.d), U.num(list.length) + ' ' + text('مسار', 'tracks')].filter(Boolean).join(' · ')));
+      copy.appendChild(U.personalStars(b.id));
       summary.appendChild(copy); page.insertBefore(summary, status);
       var player = el('audio'); player.controls = true; player.preload = 'none';
       player.setAttribute('aria-label', text('مشغل الرواية المسموعة', 'Audiobook player'));
@@ -1866,8 +1935,10 @@
         else status.textContent = text('انتهى التسجيل.', 'Recording finished.');
       });
       player.addEventListener('error', function () { status.textContent = text('تعذّر تحميل هذا المسار. اختر مسارًا آخر أو حاول مجددًا.', 'Could not load this track. Try again or choose another track.'); });
-      select(0, false);
-    });
+      var autoplay = window.__nfAudioStart === id;
+      window.__nfAudioStart = null;
+      select(0, autoplay);
+    }).catch(function () { if (page.isConnected) status.textContent = text('تعذر تحميل التسجيل.', 'Could not load the recording.'); });
   }
   window.RSMnf.renderAudioShelf = renderAudioShelf;
   window.RSMnf.renderAudioTitle = renderAudioTitle;
