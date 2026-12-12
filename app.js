@@ -120,6 +120,8 @@
     ]).then(function (res) {
       state.manifest = res[0];
       (res[1].items || []).forEach(function (o) { state.overrides[o.id] = o; });
+      state.verifiedEditions = (res[1].verifiedEditions || []).filter(isReadable);
+      state.verifiedEditions.forEach(function (b) { state.books[b.id] = b; });
       state.library = res[2] || [];
       state.ready = true;
     });
