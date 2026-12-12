@@ -21,6 +21,7 @@
    Usage: node scripts/telegram.mjs --channel movies_4_u_news [--pages 5]
 */
 import { writeFile, mkdir } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 const args = process.argv.slice(2);
@@ -100,8 +101,61 @@ function toBook(p) {
   };
 }
 
+/* An export from a signed-in session: { channel, posts:[{ id, text|description,
+   caption, title, author, date, cover|photo|image, file|document|fileName }] }.
+   Field names are tolerated in several shapes because the export is written by
+   another agent; nothing else is assumed about it. */
+function fromExport(raw) {
+  const posts = Array.isArray(raw) ? raw : (raw.posts || raw.messages || []);
+  return posts.map((p, i) => {
+    const text = String(p.text || p.description || p.caption || p.message || '');
+    return {
+      id: String(p.id || p.message_id || ('export-' + i)),
+      url: p.url || p.link || '',
+      text,
+      cover: p.cover || p.photo || p.image || p.coverUrl || '',
+      file: p.file || p.document || p.fileUrl || '',
+      fileName: p.fileName || p.filename || p.documentName || '',
+      date: String(p.date || p.published || '').slice(0, 10),
+      title: p.title || '',
+      author: p.author || '',
+    };
+  });
+}
+
 async function main() {
-  if (!CHANNEL) { console.error('[telegram] --channel is required'); process.exit(1); }
+  const input = String(argOf('input', ''));
+  if (input) {
+    const raw = JSON.parse(readFileSync(input, 'utf8'));
+    const posts = fromExport(raw);
+    const books = [];
+    let films = 0, other = 0;
+    for (const p of posts) {
+      const b = toBook(p);
+      if (b) {
+        if (p.title) b.title = cleanTitle(p.title);
+        if (p.author) b.author = String(p.author).slice(0, 80);
+        books.push(b);
+      } else if (FILM_WORDS.test(p.text || '')) films++;
+      else other++;
+    }
+    const doc = {
+      generatedAt: new Date().toISOString(),
+      channel: raw.channel || path.basename(input),
+      source: 'export',
+      posts: posts.length,
+      books: books.length,
+      covers: books.filter((b) => b.cover).length,
+      skipped: { filmOrSeries: films, other },
+      note: 'Imported from a signed-in Telegram export. Only book posts are kept.',
+      items: books,
+    };
+    await mkdir(path.join(ROOT, 'data'), { recursive: true });
+    await writeFile(path.join(ROOT, 'data', 'telegram.json'), JSON.stringify(doc));
+    console.log('[telegram] export', posts.length, 'posts,', books.length, 'books,', doc.covers, 'with a cover');
+    return;
+  }
+  if (!CHANNEL) { console.error('[telegram] --channel or --input is required'); process.exit(1); }
   const seen = new Map();
   let before = null;
   for (let page = 0; page < PAGES; page++) {
