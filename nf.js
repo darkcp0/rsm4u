@@ -693,7 +693,10 @@
     place(p, anchor);
 
     var mine = p;
-    Promise.all([U.iaMeta(book.ident || book.id), A.fetchDescription ? A.fetchDescription(book) : Promise.resolve('')]).then(function (res) {
+    Promise.all([
+      U.iaMeta(book.ident || book.id),
+      (A.fetchDescription ? A.fetchDescription(book) : Promise.resolve('')).catch(function () { return ''; })
+    ]).then(function (res) {
       if (!mine.isConnected) return;
       var m = res[0], text = res[1] || (m && m.desc) || '';
       meta.innerHTML = '';
@@ -964,10 +967,20 @@
       if (ogI) ogI.setAttribute('content', U.coverOf(book));
     } catch (e) {}
 
-    Promise.all([U.iaMeta(book.ident || book.id), A.fetchDescription ? A.fetchDescription(book) : Promise.resolve('')]).then(function (res) {
-      var m = res[0], text = res[1] || (m && m.desc) || '';
+    var settled = 0;
+    function paintDesc(text) {
       desc.classList.remove('is-loading');
       desc.textContent = plain(text) || (isAr() ? 'ما كاينش وصف مسجل لهاد الكتاب.' : 'No description recorded for this book.');
+    }
+    /* Both lookups run on their own: a slow Wikipedia or a slow archive call
+       must not hold the other one hostage. */
+    if (A.fetchDescription) {
+      A.fetchDescription(book).then(function (t) { if (t) paintDesc(t); }).catch(function () {});
+    }
+    setTimeout(function () { if (desc.classList.contains('is-loading')) paintDesc(''); }, 6000);
+    U.iaMeta(book.ident || book.id).then(function (m) {
+      if (!m) { if (desc.classList.contains('is-loading')) paintDesc(''); return; }
+      if (desc.classList.contains('is-loading') && m.desc) paintDesc(m.desc);
       meta.innerHTML = '';
       meta.appendChild(pill(readable ? s('free') : s('metaOnly'), readable ? 'is-ok' : 'is-off'));
       if (m && m.pages > 1) meta.appendChild(pill(num(m.pages) + ' ' + s('pages')));
@@ -979,6 +992,10 @@
       });
       if (m && m.series) meta.appendChild(pill(s('series') + ': ' + m.series.slice(0, 40)));
       page.appendChild(volumesSection(m, book));
+      addAuthorRow(page, book);
+      addSimilarRow(page, book);
+    }).catch(function () {
+      if (desc.classList.contains('is-loading')) paintDesc('');
       addAuthorRow(page, book);
       addSimilarRow(page, book);
     });
