@@ -1166,17 +1166,46 @@
       };
       cells.genre[0].textContent = genreOf(book);
       cells.genre[1].textContent = genreOf(b);
-      [book, b].forEach(function (x, i) {
-        U.iaMeta(x.ident || x.id).then(function (m) {
-          if (!m) { cells.pages[i].textContent = '—'; cells.state[i].textContent = '—'; cells.rating[i].textContent = '—'; cells.mood[i].textContent = '—'; return; }
-          cells.pages[i].textContent = m.pages > 1 ? num(m.pages) + ' ' + s('pages') : '—';
-          cells.state[i].textContent = m.series ? (s('series') + ': ' + String(m.series).slice(0, 28)) : s('singleVolume');
-          cells.rating[i].textContent = m.rating ? '★ ' + m.rating.toFixed(1) + (m.reviews ? ' (' + num(m.reviews) + ')' : '') : '—';
-          var d = plain(m.desc || '');
-          cells.mood[i].textContent = d ? (d.split(/[.!؟\n]/)[0] || '').slice(0, 90) : '—';
-        }).catch(function () {
-          cells.pages[i].textContent = '—'; cells.state[i].textContent = '—'; cells.rating[i].textContent = '—'; cells.mood[i].textContent = '—';
+      /* Page count is often missing from item metadata, so fall back to the
+         IIIF manifest the reader itself uses. */
+      function pageCount(x) {
+        return U.iaMeta(x.ident || x.id).then(function (m) {
+          if (m && m.pages > 1) return m.pages;
+          return fetch('https://iiif.archive.org/iiif/3/' + encodeURIComponent(x.ident || x.id) + '/manifest.json', { cache: 'force-cache' })
+            .then(function (r) { return r.json(); })
+            .then(function (mf) {
+              var n = 0;
+              try {
+                n = (mf.items || []).length || ((mf.sequences || [])[0] || {}).canvases.length || 0;
+              } catch (e) { n = 0; }
+              return n;
+            })
+            .catch(function () { return 0; });
         });
+      }
+      [book, b].forEach(function (x, i) {
+        var t = titleOf(x);
+        U.iaMeta(x.ident || x.id).then(function (m) {
+          if (!m) { cells.state[i].textContent = '—'; cells.rating[i].textContent = '—'; cells.mood[i].textContent = '—'; }
+          else {
+            cells.state[i].textContent = m.series ? (s('series') + ': ' + String(m.series).slice(0, 28)) : s('singleVolume');
+            cells.rating[i].textContent = m.rating ? '★ ' + m.rating.toFixed(1) + (m.reviews ? ' (' + num(m.reviews) + ')' : '') : '—';
+            var d = plain(m.desc || '').trim();
+            if (d && d.indexOf(t) === 0) d = d.slice(t.length).replace(/^[\s:،.-]+/, '');
+            if (d) cells.mood[i].textContent = (d.split(/[.!؟\n]/)[0] || '').slice(0, 90);
+            else if (A.fetchDescription) {
+              A.fetchDescription(x).then(function (full) {
+                var f = plain(full || '').trim();
+                cells.mood[i].textContent = f ? (f.split(/[.!؟\n]/)[0] || '').slice(0, 90) : '—';
+              }).catch(function () { cells.mood[i].textContent = '—'; });
+            } else cells.mood[i].textContent = '—';
+          }
+        }).catch(function () {
+          cells.state[i].textContent = '—'; cells.rating[i].textContent = '—'; cells.mood[i].textContent = '—';
+        });
+        pageCount(x).then(function (n) {
+          cells.pages[i].textContent = n > 1 ? num(n) + ' ' + s('pages') : '—';
+        }).catch(function () { cells.pages[i].textContent = '—'; });
       });
     }
 
