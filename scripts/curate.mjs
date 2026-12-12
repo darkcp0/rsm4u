@@ -287,7 +287,9 @@ export function buildRows(items, opts = {}) {
   /* Match one of his titles against the books imported from his Telegram
      channels. Same strictness as everywhere else: the title has to be the
      title, and a one-word title needs its author on the record. */
-  const tgIndex = items.filter((b) => b.src === 'tg').map((b) => ({ b, t: fold(b.title), a: fold(b.author) }));
+  const tgIndex = items
+    .filter((b) => b.src === 'tg' || b.src === 'ia-audio')
+    .map((b) => ({ b, t: fold(b.title), a: fold(b.author) }));
   function telegramMatch(entry) {
     const wantAr = fold(entry.ar);
     const wantEn = fold(entry.en || '');
@@ -326,7 +328,15 @@ export function buildRows(items, opts = {}) {
       const b = matchOne(probe, index);
       const gutenberg = b && /gut$/i.test(String(b.ident || b.id));
       if (!b) {
-        genreMissing.push({ n: entry.n, title: entry.ar, author: entry.author, group: g.ar, reason: 'not in the catalogue', batch: g.batch });
+        /* No catalogue match is not the end of the road: the readable copy may
+           be one of the books imported from his Telegram channels, which is
+           where the modern genre titles actually live. */
+        const t0 = telegramMatch(entry);
+        if (t0) {
+          itemsOut.push([String(t0.title || '').slice(0, 70), t0.author || '', t0.id]);
+          continue;
+        }
+        genreMissing.push({ n: entry.n, title: entry.ar, author: entry.author, group: g.ar, reason: 'not in the catalogue and not in the imported Telegram books', batch: g.batch });
         continue;
       }
       if (b.metaOnly) {
