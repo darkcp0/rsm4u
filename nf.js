@@ -420,6 +420,17 @@
 
   function isAr2() { return !!(I && I.getLang && I.getLang() === 'ar'); }
 
+  /* Never an empty hero: if the archive has no description, say what is true
+     about the book from the record we already have. */
+  function composedBlurb(b) {
+    var bits = [];
+    if (b.genres && b.genres[0] && A.genreLabel) bits.push(A.genreLabel(b.genres[0]));
+    if (b.author) bits.push(b.author);
+    if (b.year) bits.push(String(b.year));
+    var tail = isAr2() ? 'متاح للقراءة كامل داخل الموقع.' : 'Free to read inside the site.';
+    return (bits.join(' · ') ? bits.join(' · ') + ' — ' : '') + tail;
+  }
+
   function renderHero(manifest, mount) {
     var cands = heroCandidates(manifest);
     if (!cands.length) return;
@@ -496,7 +507,7 @@
       var b = cands[index];
       Array.prototype.forEach.call(dots.children, function (d, k) { d.classList.toggle('is-on', k === index); });
       h1.textContent = U.titleOf(b);
-      sub.textContent = '';
+      sub.textContent = composedBlurb(b);
       meta.innerHTML = '';
       paintActions(b);
       var cover = U.coverOf(b);
@@ -518,18 +529,7 @@
         if (seq !== index) return;
         var m = res[0], desc = res[1];
         var text = plain(desc || (m && m.desc) || '');
-        if (!text) {
-          /* No description anywhere: say something true about the book rather
-             than leaving the hero empty. */
-          var shelfName = (b.genres && b.genres[0] && A.genreLabel) ? A.genreLabel(b.genres[0]) : '';
-          var bits2 = [];
-          if (shelfName) bits2.push(shelfName);
-          if (b.author) bits2.push(b.author);
-          if (m && m.pages > 1) bits2.push(num(m.pages) + ' ' + s('pages'));
-          text = (isAr2() ? 'كتاب من ' : 'A book from ') + (bits2.join(' · ') || (isAr2() ? 'المكتبة' : 'the library')) +
-            (isAr2() ? ' — متاح للقراءة كامل داخل الموقع.' : ' — free to read inside the site.');
-        }
-        sub.textContent = text.length > 240 ? text.slice(0, 238) + '…' : text;
+        if (text) sub.textContent = text.length > 240 ? text.slice(0, 238) + '…' : text;
         var bits = [];
         if (b.author) bits.push(b.author);
         if (m && m.pages > 1) bits.push(num(m.pages) + ' ' + s('pages'));
