@@ -77,6 +77,25 @@
     if (rightsGate) return rightsGate.allowsReader(b);
     return !b.comic;
   }
+
+  /* A comic whose stored verdict is missing or negative gets one live check
+     against the item's own archive metadata before we stop offering a read. */
+  function comicMetaUrl(b) {
+    return b.meta || ('https://archive.org/metadata/' + encodeURIComponent(b.ident || b.id));
+  }
+  function verifyComic(b) {
+    if (!rightsGate || !b || !b.comic) return Promise.resolve(false);
+    if (rightsGate.allowsReader(b)) return Promise.resolve(true);
+    return fetch(comicMetaUrl(b), { cache: 'force-cache' })
+      .then(function (r) { return r.json(); })
+      .then(function (meta) {
+        var v = rightsGate.classify(b, meta);
+        b.rights = { status: v.status, evidence: v.evidence || '', reason: v.reason || '', checked: new Date().toISOString().slice(0, 10) };
+        b.readable = v.readable === true;
+        return rightsGate.allowsReader(b);
+      })
+      .catch(function () { return false; });
+  }
   function el(tag, cls, text) {
     var n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -702,6 +721,18 @@
       if (b.comic) copy.appendChild(el('p', 'desc meta-only', t('detail.metaOnly')));
     }
     copy.appendChild(actions);
+    /* Comics: confirm against the item's own metadata before leaving it at
+       metadata-only, so a public-domain item still opens. */
+    if (b.comic && !isReadable(b)) {
+      verifyComic(b).then(function (ok) {
+        if (!ok) return;
+        var note = copy.querySelector('.meta-only');
+        if (note && note.parentNode) note.parentNode.removeChild(note);
+        avail.className = 'avail is-free';
+        avail.textContent = t('avail.free');
+        actions.insertBefore(linkBtn('btn btn-accent', 'reader.html?id=' + encodeURIComponent(b.id), t('detail.read'), iconPlay()), actions.firstChild);
+      });
+    }
     inner.appendChild(copy);
     sec.appendChild(inner);
     wrap.appendChild(sec);
