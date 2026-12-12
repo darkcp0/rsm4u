@@ -1,0 +1,63 @@
+name: Descriptions
+
+# Fills in a description for catalogue records that have none, from the item's
+# own archive metadata and from Open Library, and only when the match is close.
+# Nothing is written when nothing matches: a blank description is honest.
+#
+# It runs on its own, not inside the daily build: the daily job already spends
+# about 18 minutes measuring covers and its ceiling is 45.
+on:
+  schedule:
+    # 04:41 UTC, ahead of the daily catalogue run at 05:17.
+    - cron: '41 4 * * *'
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: 'Records to look up this run'
+        type: string
+        default: '4000'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: descriptions
+  cancel-in-progress: false
+
+jobs:
+  enrich:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Look up descriptions
+        # Resumable: every record it has decided is in data/descriptions.json, so
+        # a run that stops early loses nothing.
+        env:
+          DESCRIPTION_LIMIT: ${{ inputs.limit || '4000' }}
+        run: |
+          if [[ ! "$DESCRIPTION_LIMIT" =~ ^[0-9]{1,5}$ ]] || (( 10#$DESCRIPTION_LIMIT < 1 || 10#$DESCRIPTION_LIMIT > 4000 )); then
+            echo "Description limit must be from 1 to 4000." >&2
+            exit 1
+          fi
+          python3 scripts/descriptions.py --root . --limit "$DESCRIPTION_LIMIT"
+
+      - name: Commit
+        run: |
+          git config user.name "RSM4U catalogue bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/descriptions.json
+          if git diff --quiet --cached; then
+            echo "No new descriptions today."
+          else
+            git commit -m "Descriptions: $(date -u +%Y-%m-%d)"
+            git pull --rebase --autostash origin main
+            git push
+          fi
