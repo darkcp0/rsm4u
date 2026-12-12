@@ -26,6 +26,9 @@ import { readFile, writeFile, mkdir, readdir, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+/* Shelf classification lives in its own module so the rules can be read and
+   tested without the importer around them. */
+import { classify } from './scripts/classify.mjs';
 
 /* The site and this importer share one rights gate: a comic keeps a full reader
    only with public-domain or Creative Commons evidence in its own archive
@@ -40,7 +43,7 @@ const argOf = (name, dflt) => {
   return i >= 0 && args[i + 1] ? args[i + 1] : dflt;
 };
 const ROOT = path.resolve(argOf('root', '.'));
-const TARGET = Number(argOf('target', '100000'));
+const TARGET = Number(argOf('target', '205000'));
 const NEW_PER_RUN = Number(argOf('new', '400'));
 const MODE = String(argOf('mode', 'auto'));
 const HARVEST_DIR = String(argOf('harvest-dir', ''));
@@ -84,29 +87,9 @@ const pad = (n, w) => { let s = String(n); while (s.length < w) s = '0' + s; ret
 const arabic = cat.ARABIC;
 
 /* ---------- categories ---------- */
-const CATS = [
-  ['kids', /(طفل|أطفال|اطفال|حكايات|حكاية|ناشئة|ناشئ|مدرسة|مدرسي|قصص مصورة|تلوين|children|juvenile)/i],
-  ['novels', /(رواية|روايات|novel)/i],
-  ['stories', /(قصة|قصص|حكايات|مقامات|story|stories)/i],
-  ['religion', /(إسلام|اسلام|قرآن|قران|تفسير|حديث|فقه|سيرة|دين|ديني|صلاة|توحيد|فتوى|عقيدة|أذكار|islam|quran|religion)/i],
-  ['history', /(تاريخ|حضارة|دولة|خلافة|مماليك|عثماني|history)/i],
-  ['poetry', /(شعر|ديوان|قصيدة|قصائد|poetry|poems)/i],
-  ['literature', /(أدب|ادب|أدبية|نثر|بلاغة|نقد|literature)/i],
-  ['philosophy', /(فلسفة|فلسفي|فكر|منطق|تصوف|philosophy)/i],
-  ['selfdev', /(تنمية|تطوير الذات|النجاح|السعادة|عادة|عادات|تحفيز|self.?help)/i],
-  ['medicine', /(طب|طبي|صحة|مرض|أمراض|دواء|تشريح|medicine|health|medical)/i],
-  ['science', /(علوم|علمي|فيزياء|كيمياء|رياضيات|فلك|أحياء|science|physics|math)/i],
-  ['language', /(لغة|نحو|صرف|معجم|قاموس|إملاء|dictionary|grammar)/i],
-  ['economy', /(اقتصاد|مالية|تجارة|أعمال|business|economy)/i],
-  ['politics', /(سياسة|سياسي|حكم|دستور|politics)/i],
-  ['cooking', /(طبخ|طعام|مطبخ|حلويات|cooking)/i],
-  ['travel', /(رحلات|سفر|جغرافيا|travel)/i],
-];
-function catsFor(hay) {
-  const out = [];
-  for (const [id, re] of CATS) if (re.test(hay) && !out.includes(id)) out.push(id);
-  return out;
-}
+/* The old rules here were substring regexes, which filed a Quran in the Warsh
+   transmission under روايات because "برواية" contains "رواية". Classification
+   now lives in scripts/classify.mjs and matches whole words. */
 
 /* Shelves in display order. Every item gets exactly one, so a shelf is a
    contiguous run of the catalogue and browsing loads one shard, not a list. */
@@ -115,12 +98,13 @@ const SHELF_META = [
   ['stories', 'قصص', 'Stories'],
   ['kids', 'كتب وقصص الأطفال', 'Children'],
   ['religion', 'كتب دينية', 'Religion'],
+  ['morocco-law', 'القانون المغربي', 'Moroccan law'],
+  ['medicine', 'طب وصحة', 'Medicine & health'],
   ['history', 'تاريخ وحضارة', 'History'],
   ['literature', 'أدب', 'Literature'],
   ['poetry', 'شعر ودواوين', 'Poetry'],
   ['philosophy', 'فلسفة وفكر', 'Philosophy'],
   ['selfdev', 'تنمية ذاتية', 'Self-development'],
-  ['medicine', 'طب وصحة', 'Medicine & health'],
   ['science', 'علوم', 'Science'],
   ['language', 'لغة ومعاجم', 'Language'],
   ['economy', 'اقتصاد وأعمال', 'Economy & business'],
@@ -132,15 +116,38 @@ const SHELF_META = [
   ['en-all', 'كتب بالإنجليزية', 'English books'],
 ];
 const SHELF_IDS = SHELF_META.map((s) => s[0]);
-const GENRE_SHELVES = ['novels', 'stories', 'religion', 'history', 'literature', 'poetry', 'philosophy', 'selfdev', 'medicine', 'science', 'language', 'economy', 'politics', 'cooking', 'travel'];
+/* Tie-break order when two subjects score the same: religion first, because a
+   hadith collection titled "رواية فلان" is a hadith collection, and medicine
+   before the general humanities. */
+const GENRE_SHELVES = ['religion', 'medicine', 'novels', 'stories', 'history', 'literature', 'poetry', 'philosophy', 'selfdev', 'science', 'language', 'economy', 'politics', 'cooking', 'travel'];
 
+/* One shelf per item. The strongest subject wins, not the first one in the
+   display order: موطأ الإمام مالك carries both religion and novels, and it is a
+   hadith book. A record with no scores at all (one classified by the old
+   substring rules) keeps the old first-match behaviour. */
 function shelfOf(b) {
+  if (b.law) return 'morocco-law';
   if (b.comic) return 'comics';
   if (b.lang === 'en') return 'en-all';
   if (b.kids) return 'kids';
   const g = b.genres || [];
+  const sc = b.__scores || {};
+  let best = '', bestScore = 0;
+  for (const id of GENRE_SHELVES) {
+    if (!g.includes(id)) continue;
+    const s = sc[id] || 0;
+    if (s > bestScore) { best = id; bestScore = s; }
+  }
+  if (best) return best;
   for (const id of GENRE_SHELVES) if (g.includes(id)) return id;
   return 'general';
+}
+
+/* The subject text the archive gave us, kept on the record: it is what lets a
+   later run re-classify an item without re-harvesting it, and it is evidence a
+   human can check when a shelf looks wrong. */
+function subjectText(doc) {
+  return clean(Array.isArray(doc.subject) ? doc.subject.join(' ; ') : doc.subject, 140);
 }
 
 /* ---------- Internet Archive ---------- */
@@ -230,11 +237,11 @@ function cleanTitle(s) {
 }
 
 function bookFromDoc(doc, today, lang) {
-  const subjectText = Array.isArray(doc.subject) ? doc.subject.join(' ') : String(doc.subject || '');
+  const sub = subjectText(doc);
   const title = cleanTitle(clean(doc.title, 200));
   const creator = Array.isArray(doc.creator) ? doc.creator[0] : (doc.creator || '');
-  const cats = catsFor(`${title} ${subjectText}`);
   const added = /^\d{4}-\d{2}-\d{2}/.test(String(doc.publicdate || '')) ? String(doc.publicdate).slice(0, 10) : today;
+  const c = classify({ title, author: creator, sub });
   const b = {
     id: doc.identifier,
     src: 'ia',
@@ -243,11 +250,15 @@ function bookFromDoc(doc, today, lang) {
     author: clean(creator, 120),
     year: Number(doc.year) || null,
     ar: arabic.test(title),
-    genres: cats.filter((c) => c !== 'kids'),
-    kids: cats.includes('kids'),
+    genres: c.genres,
+    kids: c.kids,
+    sub,
     downloads: Number(doc.downloads) || 0,
     added,
   };
+  /* A legal subject alone does not open the Moroccan-law shelf: only the
+     curated list in data/law-morocco.json does, because that shelf carries
+     licence evidence per item. */
   if (lang === 'en') { b.lang = 'en'; b.ar = false; }
   const pages = parseInt(doc.imagecount, 10) || 0;
   if (pages >= 2) b.pages = pages;
@@ -287,6 +298,96 @@ async function applyComicRights(b, today) {
   b.rights = { status: v.status, evidence: v.evidence || '', reason: v.reason || '', checked: today };
   b.readable = v.readable === true;
   return b;
+}
+
+/* ---------- Moroccan law, from the curated list ----------
+
+   data/law-morocco.json is the only way an item reaches the Moroccan-law shelf.
+   A row is kept only when it names its licence and its evidence: the official
+   text of a law (excluded from copyright by Moroccan law 2-00, art. 7), a
+   public-domain scan, or an openly licensed work. An item with no evidence is
+   dropped, not listed. An item with no archive.org identifier is metadata-only:
+   it shows in the shelf and links to its source, and the reader refuses it
+   instead of opening a page that cannot load.
+*/
+const LAW_PATH = path.join(DATA, 'law-morocco.json');
+async function loadLawItems(today) {
+  if (!existsSync(LAW_PATH)) return [];
+  let doc = null;
+  try { doc = JSON.parse(await readFile(LAW_PATH, 'utf8')); } catch (e) { log('law list unreadable', e.message); return []; }
+  const rows = (doc && doc.items) || [];
+  const out = [];
+  let skipped = 0;
+  for (const it of rows) {
+    if (!it || !it.id || !it.title || !it.licence || !it.evidence) { skipped++; continue; }
+    const readable = it.readable !== false && !!it.ident;
+    const b = {
+      id: String(it.id),
+      src: it.ident ? 'ia' : 'official',
+      ident: it.ident || undefined,
+      title: clean(it.title, 200),
+      author: clean(it.author || '', 120),
+      year: it.year || null,
+      ar: arabic.test(it.title),
+      genres: ['law'],
+      kids: false,
+      law: true,
+      downloads: 0,
+      added: it.added || today,
+      sub: clean(it.subject || '', 140),
+      licence: clean(it.licence, 60),
+      evidence: clean(it.evidence, 200),
+    };
+    if (it.details) b.details = it.details;
+    if (it.cover) b.cover = it.cover;
+    if (!readable) { b.metaOnly = true; b.readable = false; }
+    if (it.year) b.year = it.year;
+    out.push(b);
+  }
+  if (skipped) log('law list: dropped', skipped, 'rows with no licence evidence');
+  log('moroccan law', out.length, 'items,', out.filter((b) => !b.metaOnly).length, 'readable');
+  return out;
+}
+
+/* ---------- the user's own Telegram channel ----------
+
+   scripts/telegram.mjs reads the channel's public preview and writes
+   data/telegram.json. Only posts that are books are in it: the importer keeps a
+   post only when it carries a book file or names its author. The item is
+   metadata-only here (Telegram hosts the file, not this site) but it carries
+   the post's own photo as its cover, so the shelf never shows a placeholder.
+*/
+const TG_PATH = path.join(DATA, 'telegram.json');
+async function loadTelegramItems(today) {
+  if (!existsSync(TG_PATH)) return [];
+  let doc = null;
+  try { doc = JSON.parse(await readFile(TG_PATH, 'utf8')); } catch (e) { log('telegram list unreadable', e.message); return []; }
+  const out = [];
+  for (const it of (doc && doc.items) || []) {
+    if (!it || !it.id || !it.title) continue;
+    const c = classify({ title: it.title, author: it.author, sub: it.description });
+    const b = {
+      id: String(it.id),
+      src: 'tg',
+      title: clean(it.title, 200),
+      author: clean(it.author || '', 120),
+      year: it.year || null,
+      ar: arabic.test(it.title),
+      genres: c.genres.length ? c.genres : ['novels'],
+      kids: false,
+      downloads: 0,
+      added: it.added || today,
+      sub: clean(it.description || '', 140),
+      metaOnly: true,
+      readable: false,
+    };
+    if (it.cover) b.cover = it.cover;
+    if (it.details) b.details = it.details;
+    if (it.file) b.file = it.file;
+    out.push(b);
+  }
+  log('telegram', out.length, 'book posts,', out.filter((b) => b.cover).length, 'with a cover');
+  return out;
 }
 
 /* ---------- animation (openly licensed only, unchanged) ---------- */
@@ -426,7 +527,9 @@ function rangesFor(shelfNames) {
    The last three are what the site's filters read, so a search never has to
    download a shard to know a book's language or shelf. */
 function entryFor(b) {
-  const readable = !b.comic || b.readable === true;
+  /* A metadata-only item (an official text we link to but do not host) is not
+     readable here, whatever its shelf. */
+  const readable = b.metaOnly ? false : (!b.comic || b.readable === true);
   const pop = Math.min(9, Math.max(0, Math.floor(Math.log10((b.downloads || 0) + 1))));
   return [
     String(b.title || '').slice(0, 60),
@@ -549,8 +652,8 @@ async function writeManifest(items, shelfNames, shards, extra) {
 
 /* The homepage carousels: 18 hand-ordered picks per shelf, small enough that
    the homepage renders without fetching a single 587KB shard. */
-const HOME_ROWS = ['novels', 'comics', 'stories', 'science', 'kids', 'history', 'religion',
-  'poetry', 'literature', 'philosophy', 'medicine', 'language', 'en-all'];
+const HOME_ROWS = ['religion', 'medicine', 'morocco-law', 'novels', 'stories', 'kids',
+  'history', 'comics', 'science', 'poetry', 'literature', 'philosophy', 'language', 'en-all'];
 async function writeHomeRows(items, shelfNames) {
   const per = {};
   for (let i = 0; i < items.length; i++) {
@@ -565,6 +668,24 @@ async function writeHomeRows(items, shelfNames) {
     const meta = SHELF_META.find((m) => m[0] === id) || [id, id, id];
     return { id, ar: meta[1], en: meta[2], items: per[id] };
   });
+
+  /* The curated rows (famous novels, Arabic classics, prize winners) come from
+     scripts/curate.mjs: they lead the homepage, because the user asked for
+     famous works first, and they are the same shape as a shelf row so the site
+     renders them without knowing where they came from. */
+  const curatedPath = path.join(DATA, 'curated.json');
+  if (existsSync(curatedPath)) {
+    try {
+      const curated = JSON.parse(await readFile(curatedPath, 'utf8'));
+      for (const r of (curated.rows || []).slice().reverse()) {
+        if (!r || !r.items || !r.items.length) continue;
+        const at = rows.findIndex((x) => x.id === r.id);
+        const row = { id: r.id, ar: r.ar, en: r.en, items: r.items, curated: true };
+        if (at >= 0) rows[at] = row; else rows.unshift(row);
+      }
+      log('curated rows', (curated.rows || []).length, 'missing', (curated.missing || []).length);
+    } catch (e) { log('curated rows unreadable', e.message); }
+  }
   const json = JSON.stringify({ generatedAt: new Date().toISOString(), rows });
   await writeFile(path.join(DATA, 'home.json'), json);
   log('home rows', rows.length, 'shelves,', (json.length / 1024).toFixed(0) + 'KB');
@@ -687,15 +808,63 @@ async function main() {
   if (dead.size) log('dropped unreadable', dead.size);
   items = items.filter((b) => !dead.has(b.id));
 
+  /* --- Moroccan law: the curated shelf, added after the budget so a cap on
+         the harvest can never squeeze it out --- */
+  const lawItems = await loadLawItems(today);
+  const curatedLawIds = new Set(lawItems.map((b) => b.id));
+  const lawById = new Map(items.map((b) => [b.id, b]));
+  for (const b of lawItems) {
+    const cur = lawById.get(b.id);
+    if (cur) {
+      /* Already in the catalogue from an earlier harvest: keep its download
+         count and cover, take the curated licence evidence and shelf. */
+      cur.law = true;
+      cur.licence = b.licence;
+      cur.evidence = b.evidence;
+      if (b.details) cur.details = b.details;
+      if (!cur.sub && b.sub) cur.sub = b.sub;
+      continue;
+    }
+    items.push(b);
+    lawById.set(b.id, b);
+  }
+  lawItems.forEach((b, i) => { b.__order = i; });
+
+  /* --- the user's Telegram channel: books only, metadata-only, real covers --- */
+  const tgItems = await loadTelegramItems(today);
+  const tgIds = new Set(items.map((b) => b.id));
+  for (const b of tgItems) {
+    if (tgIds.has(b.id)) continue;
+    items.push(b);
+    tgIds.add(b.id);
+  }
+
+  /* Re-classify every record from its own title, author and subject text, so a
+     rule fixed today applies to the 100,000 items already in the catalogue and
+     not only to the ones imported today. A legacy record with no subject text
+     keeps the genres it was given: there is no evidence on it to overturn. */
+  for (const b of items) {
+    const c = classify(b);
+    b.__scores = c.scores;
+    /* The Moroccan-law shelf is exactly the curated list: a record that was
+       filed there by an earlier run and is not in the list loses the flag. */
+    if (!curatedLawIds.has(b.id)) b.law = false;
+    if (c.genres.length || c.kids) { b.genres = c.genres; b.kids = c.kids; }
+    else if (b.sub) { b.genres = []; b.kids = false; }
+  }
+
   /* Shelf assignment and order: shelves are contiguous, best-loved first. */
   items.forEach((b) => { b.__shelf = shelfOf(b); });
   items.sort((a, b) => {
     const sa = SHELF_IDS.indexOf(a.__shelf), sb = SHELF_IDS.indexOf(b.__shelf);
     if (sa !== sb) return sa - sb;
+    /* The curated law shelf keeps the order the list gives it, so the
+       constitution is not sorted under whatever has the most downloads. */
+    if (a.law && b.law) return (a.__order || 0) - (b.__order || 0);
     return (b.downloads || 0) - (a.downloads || 0);
   });
   const shelfNames = items.map((b) => b.__shelf);
-  for (const b of items) delete b.__shelf;
+  for (const b of items) { delete b.__shelf; delete b.__scores; delete b.__order; }
 
   const counts = {};
   for (const name of shelfNames) counts[name] = (counts[name] || 0) + 1;
@@ -721,7 +890,11 @@ async function main() {
     counts,
     searchIndexBytes: indexes.title,
     videos: videoCount,
-    sources: ['Internet Archive — Arabic texts', 'Project Gutenberg on the Internet Archive'],
+    sources: [
+      'Internet Archive — Arabic texts (free to read, no lending)',
+      'Project Gutenberg on the Internet Archive',
+      'Official Moroccan legal texts, curated in data/law-morocco.json',
+    ],
   }, null, 1));
   log('done:', items.length, 'books in', shards.length, 'shards,', manifest.shelves.length, 'shelves');
 }

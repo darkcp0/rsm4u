@@ -5,6 +5,14 @@ on:
     # Every day at 05:17 UTC (06:17 in Morocco).
     - cron: '17 5 * * *'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'incremental keeps the catalogue and tops it up; full rebuilds all 100,000 items from the Internet Archive'
+        type: choice
+        options:
+          - incremental
+          - full
+        default: incremental
 
 permissions:
   contents: write
@@ -16,7 +24,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # A full build harvests ~206,000 archive records and writes the shards; the
+    # daily incremental run takes a couple of minutes.
+    timeout-minutes: 90
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -26,17 +36,25 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Rebuild the catalogue from Project Gutenberg and Open Library
-        run: node scripts/daily.mjs --root . --target 2000 --new 60
+      - name: Build the sharded catalogue
+        # auto = full when data/manifest.json is missing, else incremental.
+        run: node daily.mjs --root . --mode "${{ github.event.inputs.mode || 'auto' }}" --target 205000 --new 600
 
-      - name: Commit the new catalogue
+      - name: Rights gate on comics
+        # No licence evidence in the item metadata means no full reader. This
+        # step refuses to commit a catalogue where a blocked publisher, series
+        # or item is still readable.
+        run: node rights-check.mjs --root .
+
+      - name: Commit the catalogue
         run: |
           git config user.name "RSM4U catalogue bot"
           git config user.email "actions@users.noreply.github.com"
-          git add books.json meta.json
+          git add data meta.json videos.json
           if git diff --quiet --cached; then
             echo "No catalogue changes today."
           else
-            git commit -m "Daily catalogue: $(date -u +%Y-%m-%d)"
+            git commit -m "Catalogue: $(date -u +%Y-%m-%d) (${{ github.event.inputs.mode || 'auto' }})"
+            git pull --rebase --autostash origin main
             git push
           fi

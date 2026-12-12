@@ -180,6 +180,10 @@
      Fail closed: anything without a stored pd/cc verdict is metadata-only. */
   function allowsReader(book) {
     if (!book) return false;
+    /* Metadata-only by design: an official text or a linked work we do not host
+       has no page scans on the archive, so the reader would show an empty
+       panel. It keeps its cover, its description and its link out. */
+    if (book.metaOnly === true) return false;
     if (!book.comic) return true;
     var r = book.rights;
     if (!r || typeof r !== 'object') return false;
