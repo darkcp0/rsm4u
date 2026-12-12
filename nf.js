@@ -190,60 +190,30 @@
         scanned book) when that image is missing or is the "no preview" stub,
      3. the drawn title cover, only when the item has no scan at all. */
   function firstPage(id) {
-    return 'https://iiif.archive.org/iiif/' + encodeURIComponent(String(id)) + '$0/full/400,/0/default.jpg';
+    /* 500px wide: a card draws the cover at 166 CSS px, which is 332 device
+       pixels on a 2x screen, so the source has to be bigger than the box. */
+    return 'https://iiif.archive.org/iiif/' + encodeURIComponent(String(id)) + '$0/full/500,/0/default.jpg';
   }
   /* Resolves to a cover URL that really paints, or null. Used to build rows
      that are complete when they land, with no holes. */
   function coverProbe(book) {
     var id = book.ident || book.id;
     var cover = coverOf(book);
-    function page() {
+    function probe(url) {
       return new Promise(function (res) {
-        if (!id) { res(null); return; }
+        if (!url) { res(null); return; }
         var im = new Image();
-        im.onload = function () { res(im.naturalWidth > 40 ? firstPage(id) : null); };
+        im.onload = function () { res(im.naturalWidth > 40 ? url : null); };
         im.onerror = function () { res(null); };
-        im.src = firstPage(id);
+        im.src = url;
       });
     }
-    if (!cover) return page();
-    return new Promise(function (res) {
-      var img = new Image();
-      img.onload = function () { if (img.naturalWidth >= 40) res(cover); else page().then(res); };
-      img.onerror = function () { page().then(res); };
-      img.src = cover;
-    });
-  }
-
-  /* A cover probe can return an image that exists but says nothing: a blank
-     white page, a scan of a title sheet, a single stray number. Treat a
-     near-uniform image as no cover. */
-  function coverUsable(url) {
-    if (!url) return Promise.resolve(false);
-    return new Promise(function (res) {
-      var img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = function () {
-        try {
-          var w = 32, h = 48, cv = document.createElement('canvas');
-          cv.width = w; cv.height = h;
-          var cx = cv.getContext('2d');
-          cx.drawImage(img, 0, 0, w, h);
-          var d = cx.getImageData(0, 0, w, h).data, n = w * h;
-          var sum = 0, sum2 = 0, flat = 0;
-          for (var i = 0; i < d.length; i += 4) {
-            var y = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114);
-            sum += y; sum2 += y * y;
-            if (y > 238 || y < 18) flat += 1;
-          }
-          var mean = sum / n;
-          var sd = Math.sqrt(Math.max(0, sum2 / n - mean * mean));
-          /* a real cover has contrast and is not almost all white or black */
-          res(sd >= 16 && (flat / n) < 0.82);
-        } catch (e) { res(true); }
-      };
-      img.onerror = function () { res(false); };
-      img.src = url;
+    /* The archive's own cover is a small file: drawn at 166 CSS px on a 2x
+       screen it is upscaled and looks soft. The IIIF page image is the same
+       picture at a size that stays sharp, so it is tried first and the small
+       thumbnail is the fallback. */
+    return probe(id ? firstPage(id) : '').then(function (url) {
+      return url || probe(cover);
     });
   }
 
@@ -946,6 +916,9 @@
     main.appendChild(rows);
 
     var plan = [];
+    /* The most famous and legendary novels open the page, above the reader's
+       own rows: it is the first thing anyone sees when the site loads. */
+    plan.push({ key: 'legends', title: s('legends'), lazy: loadLegends, strict: true });
     var prog = U.progressOf ? null : null;
     var progress = window.RSMnf._util.progressOf;
     var all = (function () {
@@ -976,7 +949,6 @@
       });
     }
 
-    plan.push({ key: 'legends', title: s('legends'), lazy: loadLegends, strict: true });
     /* author tally across the rows rendered so far on this page */
     var pageAuthors = {};
     plan.push({ key: 'popular', title: s('popular'), books: triples(manifest.popular), eager: true, more: '#/search', strict: true });
