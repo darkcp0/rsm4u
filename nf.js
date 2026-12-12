@@ -239,7 +239,7 @@
       done = true;
       /* The homepage only shows real covers: a card that would need a drawn
          placeholder is removed instead of shown. */
-      if (book.__strict) { var host = box.closest('.nf-card'); if (host) host.remove(); return; }
+      if (book.__strict && !book.__suggested) { var host = box.closest('.nf-card'); if (host) host.remove(); return; }
       box.classList.remove('is-loading');
       var im = box.querySelector('img');
       if (im) im.remove();
@@ -579,7 +579,8 @@
       var b = pool[i];
       if (!b || !b.id || have[b.id]) continue;
       have[b.id] = 1;
-      out.push({ id: b.id, ident: b.ident || b.id, src: b.src || 'ia', title: b.title || '', author: b.author || '', cover: b.cover || '', __suggested: true });
+      var cover = b.cover || (b.src && b.src !== 'ia' ? '' : 'https://archive.org/services/img/' + encodeURIComponent(b.ident || b.id));
+      out.push({ id: b.id, ident: b.ident || b.id, src: b.src || 'ia', title: b.title || '', author: b.author || '', cover: cover, __suggested: true });
     }
     return out;
   }
@@ -807,12 +808,12 @@
       .sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); })
       .slice(0, 18)
       .map(function (r) { return { id: r.id, ident: r.id, src: 'ia', title: r.title || '', author: r.author || '', cover: r.cover || '' }; });
-    if (cont.length) plan.push({ key: 'continue', title: s('continueRow'), books: topUpPersonal(cont, triples(manifest.popular), 12), eager: true, strict: true, personal: true });
+    if (cont.length) plan.push({ key: 'continue', title: s('continueRow'), books: topUpPersonal(cont, triples(manifest.popular).concat(triples(manifest.newest)), 12), eager: true, strict: true, personal: true });
 
     var p = U.profile();
     if (p.list && p.list.length) {
       var listBooks = p.list.map(function (x) { return { id: x.id, ident: x.id, src: 'ia', title: x.title, author: x.author, cover: x.cover }; }).slice(0, 18);
-      plan.push({ key: 'list', title: s('yourList'), books: topUpPersonal(listBooks, triples(manifest.popular), 12), eager: true, strict: true, personal: true });
+      plan.push({ key: 'list', title: s('yourList'), books: topUpPersonal(listBooks, triples(manifest.popular).concat(triples(manifest.newest)), 12), eager: true, strict: true, personal: true });
     }
 
     var reads = (function () { try { return JSON.parse(localStorage.getItem('rsm4u.reads.v1') || '{}') || {}; } catch (e) { return {}; } })();
