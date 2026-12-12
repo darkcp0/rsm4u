@@ -1749,6 +1749,25 @@ async function main() {
     }
   }
 
+  /* The verified picks per shelf, in a small file: the home builds one row per
+     shelf from this instead of pulling a shard to find readable records. */
+  try {
+    const picks = {};
+    for (let i = 0; i < items.length; i++) {
+      const b = items[i];
+      if (!b || !b.rights || !b.rights.status) continue;
+      const sh = shelfNames[i];
+      const arr = (picks[sh] = picks[sh] || []);
+      if (arr.length >= 60) continue;
+      arr.push({
+        id: b.id, title: b.title || '', author: b.author || '', cover: b.cover || '',
+        src: b.src || '', pages: b.pages || 0, iiif: b.iiif || null, ar: !!b.ar,
+      });
+    }
+    await writeFile(path.join(DATA, 'shelf-picks.json'), JSON.stringify({ generatedAt: new Date().toISOString(), shelves: picks }));
+    log('shelf picks', Object.keys(picks).length, 'shelves');
+  } catch (e) { log('shelf picks failed', e.message); }
+
   const manifest = await writeManifest(items, shelfNames, shards, {
     verifiedShelves,
     verifiedTotal,
