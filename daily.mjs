@@ -52,6 +52,7 @@ const HARVEST_DIR = String(argOf('harvest-dir', ''));
 const SKIP_VIDEOS = args.indexOf('--skip-videos') >= 0;
 const SKIP_COMICS = args.indexOf('--skip-comics') >= 0;
 const SKIP_VERIFY = args.indexOf('--skip-verify') >= 0;
+const REBUILD_ONLY = args.includes('--rebuild-only');
 
 const DATA = path.join(ROOT, 'data');
 const META_PATH = path.join(ROOT, 'meta.json');
@@ -414,6 +415,52 @@ async function loadTelegramItems(today) {
   return out;
 }
 
+/* ---------- the Arabic legends ----------
+
+   data/legends-arabic.json is a curated list, like the Moroccan law shelf: each
+   record is a famous Arabic novel whose author died at least fifty years ago,
+   with the death year kept as licence evidence. The build carries them as
+   readable records with their own cover, description and author, so the legends
+   row is Arabic and every card in it opens in the site's reader. */
+const ARABIC_LEGENDS_PATH = path.join(DATA, 'legends-arabic.json');
+async function loadArabicLegends(today) {
+  if (!existsSync(ARABIC_LEGENDS_PATH)) return [];
+  let store = null;
+  try { store = JSON.parse(await readFile(ARABIC_LEGENDS_PATH, 'utf8')); } catch (e) {
+    log('legends list unreadable', e.message);
+    return [];
+  }
+  const out = [];
+  for (const r of (store.items || [])) {
+    if (!r.id || !r.title || !Number.isInteger(r.authorDeath) || r.authorDeath + 70 > 2025 || !r.editionEvidence) continue;
+    out.push({
+      id: r.id,
+      src: 'ia',
+      ident: r.id,
+      title: r.title,
+      author: r.author || '',
+      ar: true,
+      lang: 'ar',
+      genres: ['novels'],
+      cover: r.cover,
+      details: r.details,
+      desc: r.desc || '',
+      descSrc: r.desc ? (r.descSrc || 'catalogue editorial') : '',
+      readable: true,
+      legend: true,
+      /* A record whose only image is a scanned title page: the site draws a
+         designed cover instead of showing the page. */
+      blank: r.coverStyle === 'render',
+      coverRender: r.coverStyle === 'render',
+      licence: r.editionEvidence,
+      downloads: r.downloads || 0,
+      added: today,
+    });
+  }
+  if (out.length) log('arabic legends', out.length, 'records');
+  return out;
+}
+
 /* ---------- audiobooks ----------
 
    LibriVox recordings on the Internet Archive: public domain, per-track
@@ -453,6 +500,12 @@ async function loadAudioItems(today) {
         t: tracks.map((t) => [t.t, t.u, t.l || 0]),
         d: v.duration || tracks.reduce((n, t) => n + (t.l || 0), 0),
         tc: tracks.length,
+        /* LibriVox recordings are volunteer human readings: that is what the
+           collection is, so narrator is "human" on every one. Quality is a
+           separate question and nobody has listened to these end to end, so the
+           review verdict is "unreviewed", not a pass. */
+        narrator: 'human',
+        qualityReview: 'unreviewed',
       },
       playable: true,
       readable: false,
@@ -676,7 +729,7 @@ function entryFor(b) {
   /* A metadata-only item (an official text we link to but do not host) is not
      readable here, whatever its shelf. */
   /* An audiobook has no pages: it is playable, not readable. */
-  const readable = b.audio ? false : (b.metaOnly ? false : (!b.comic || b.readable === true));
+  const readable = rights.allowsReader(b);
   const pop = Math.min(9, Math.max(0, Math.floor(Math.log10((b.downloads || 0) + 1))));
   const entry = [
     String(b.title || '').slice(0, 60),
@@ -698,6 +751,11 @@ function entryFor(b) {
      Both are trailing, so a reader that stops at position 7 is unaffected. */
   entry.push(b.blank ? 'b' : '');
   entry.push(hasText(b) ? 1 : 0);
+  /* Position 10 is the verification flag the interface agent gates the listing
+     on: 1 only when this record carries a rights verdict with its evidence.
+     Absence is 0, and 0 means it does not show. */
+  entry.push(readable || (b.audio && b.humanQualityReviewed === true && b.ar) ? 1 : 0);
+  entry.push(b.audio && b.humanQualityReviewed === true && b.ar ? 1 : 0);
   return entry;
 }
 
@@ -850,7 +908,11 @@ async function writeHomeRows(items, shelfNames) {
   /* The curation layer runs here, after the shelves are settled, so the rows
      match what this build actually wrote. */
   try {
-    const curated = buildRows(items);
+    const eligible = items.filter((b) => rights.allowsReader(b));
+    const curated = buildRows(eligible);
+    const vetted = eligible.filter((b) => b.rightsReviewed === true && b.legend);
+    curated.rows = (curated.rows || []).filter((r) => r.id !== 'curated-legends');
+    if (vetted.length) curated.rows.unshift({id:'curated-legends',ar:'الأساطير',en:'Legends',rightsReviewed:true,items:vetted.map((b) => [b.title,b.author,b.id])});
     await writeFile(path.join(DATA, 'curated.json'), JSON.stringify(curated));
     log('curated', curated.matched, 'of', curated.canon, 'found,', curated.missing.length, 'missing');
   } catch (e) { log('curate failed', e.message); }
@@ -862,7 +924,7 @@ async function writeHomeRows(items, shelfNames) {
       for (const r of (curated.rows || []).slice().reverse()) {
         if (!r || !r.items || !r.items.length) continue;
         const at = rows.findIndex((x) => x.id === r.id);
-        const row = { id: r.id, ar: r.ar, en: r.en, items: r.items, curated: true };
+        const row = { id: r.id, ar: r.ar, en: r.en, items: r.items, curated: true, rightsReviewed: r.rightsReviewed === true };
         if (at >= 0) rows[at] = row; else rows.unshift(row);
       }
       log('curated rows', (curated.rows || []).length, 'missing', (curated.missing || []).length);
@@ -916,6 +978,8 @@ async function main() {
     log('arabic candidates', acc.length);
     arabicNew = dedupe(acc).sort((a, b) => (b.downloads || 0) - (a.downloads || 0));
     log('arabic after dedupe', arabicNew.length);
+  } else if (REBUILD_ONLY) {
+    log('rebuild only: retaining existing catalogue input');
   } else if (mode === 'climb') {
     arabicNew = await climbArabic(today, byId, NEW_PER_RUN);
   } else {
@@ -1018,7 +1082,7 @@ async function main() {
          public-domain original where one exists, with its licence evidence --- */
   /* Bounded: resolution is network work, and the cache means a run that stops
      early is picked up by the next one instead of being repeated. */
-  const resolved = await resolveMissing(items, { root: ROOT, max: 8 }).catch((e) => { log('curate resolve failed', e.message); return []; });
+  const resolved = REBUILD_ONLY ? [] : await resolveMissing(items, { root: ROOT, max: 8 }).catch((e) => { log('curate resolve failed', e.message); return []; });
   const haveIds = new Set(items.map((b) => b.id));
   for (const b of resolved) {
     if (haveIds.has(b.id)) continue;
@@ -1027,11 +1091,54 @@ async function main() {
   }
   if (resolved.length) log('resolved public-domain editions', resolved.length);
 
+  /* --- the Arabic legends: curated, readable, licence evidence per record --- */
+  const legendItems = await loadArabicLegends(today);
+  try {
+    const manual = JSON.parse(await readFile(path.join(ROOT, 'overrides.json'), 'utf8'));
+    for (const b of manual.verifiedEditions || []) {
+      if (rights.allowsReader(b) && !legendItems.some((x) => x.id === b.id)) {
+        legendItems.push({...b, legend:true, licence:b.rights.evidence, added:today});
+      }
+    }
+  } catch (e) { log('verified manual editions unavailable', e.message); }
+  for (const b of legendItems) {
+    const cur = items.find((x) => x.id === b.id);
+    if (cur) {
+      /* The curated list is the authority for these twelve: it carries the clean
+         title, the author and the licence evidence. */
+      cur.title = b.title;
+      cur.author = b.author;
+      cur.desc = b.desc || cur.desc;
+      cur.descSrc = b.descSrc || cur.descSrc;
+      cur.legend = true;
+      cur.readable = true;
+      /* The renderer flag has to survive the merge: a title whose only image is
+         a scanned title page must not fall back to that page. */
+      if (b.blank) cur.blank = true;
+      if (b.coverRender) cur.coverRender = true;
+      /* The licence evidence travels with the record: without it the rights
+         pass below has nothing to stand on and the record fails closed. */
+      if (b.licence) cur.licence = b.licence;
+      if (!cur.cover) cur.cover = b.cover;
+      continue;
+    }
+    items.push(b);
+  }
+
   /* --- audiobooks: their own shelf, played from the archive's own nodes --- */
   const audioItems = await loadAudioItems(today);
   const audioIds = new Set(items.map((b) => b.id));
   for (const b of audioItems) {
-    if (audioIds.has(b.id)) continue;
+    const cur = items.find((x) => x.id === b.id);
+    if (cur) {
+      /* The store keeps an older shape of this record; the fresh harvest is the
+         truth, including the narrator and review fields. */
+      cur.audio = b.audio;
+      cur.cover = b.cover || cur.cover;
+      cur.lang = b.lang;
+      cur.ar = b.ar;
+      continue;
+    }
     items.push(b);
     audioIds.add(b.id);
   }
@@ -1065,7 +1172,7 @@ async function main() {
   for (const b of items) {
     const v = coverFlags[b.ident || b.id];
     if (v && v.s === 'blank') { b.blank = true; blankCount++; }
-    else if (b.blank) delete b.blank;
+    else if (b.blank && !b.coverRender) delete b.blank;
   }
   if (blankCount) log('cover gate: marked', blankCount, 'records with a blank cover');
 
@@ -1081,7 +1188,7 @@ async function main() {
       const v = ol[b.id];
       if (v && v.s === 'ok' && v.cover) {
         b.cover = v.cover;
-        delete b.blank;
+        if (!b.coverRender) delete b.blank;
         replaced++;
       }
     }
@@ -1100,6 +1207,123 @@ async function main() {
       if (v && v.d && v.src) { b.desc = String(v.d).slice(0, 600); b.descSrc = v.src; filled++; }
     }
     if (filled) log('descriptions applied to', filled, 'records');
+  }
+
+  /* --- rights purge, before anything else is decided about a record ---
+
+     These are authors and titles whose works are in copyright: published within
+     the last fifty years, or the author is alive. They were reachable from the
+     site and that is not something a metadata note can fix, so the records are
+     removed from the served catalogue entirely, not just marked unreadable.
+
+     The rule behind the list, not just the list: Morocco protects a work for 50
+     years after the author's death (law 2-00). Anyone who died in 1976 or later
+     is still in copyright here, and so is anyone living. */
+  const DENY_AUTHORS = [
+    'نجيب محفوظ', 'توفيق الحكيم', 'يحيى حقي', 'إحسان عبد القدوس', 'يوسف السباعي',
+    'أحمد مراد', 'عمرو عبد الحميد', 'محمد صادق', 'أحلام مستغانمي', 'علاء الأسواني',
+    'محمد شكري', 'عبد الرحمن منيف', 'أحمد خالد توفيق', 'منى المرشود',
+  ];
+  const DENY_TITLES = ['أرض زيكولا', 'هيبتا', 'الفيل الأزرق', 'تراب الماس', 'أنت لي'];
+  const DENY_IDS = new Set(['aliadnanzoom_2345555432']);
+  const before = items.length;
+  const purged = [];
+  items = items.filter((b) => {
+    const a = String(b.author || '');
+    const t = String(b.title || '');
+    const hit = DENY_IDS.has(b.id)
+      || DENY_AUTHORS.some((x) => a.includes(x) || t.includes(x))
+      || DENY_TITLES.some((x) => t.includes(x));
+    if (hit) purged.push({ id: b.id, title: t.slice(0, 60), author: a.slice(0, 40), src: b.src });
+    return !hit;
+  });
+  if (purged.length) log('rights purge: removed', purged.length, 'records known to be in copyright');
+
+  /* Telegram imports: books scraped from sharing channels. A channel being
+     public proves nothing about the right to serve the book, and there is no
+     licence evidence for any of them, so they leave the served catalogue until
+     a real basis exists for a specific record. */
+  const tgBefore = items.length;
+  items = items.filter((b) => b.src !== 'tg');
+  const tgDropped = tgBefore - items.length;
+  if (tgDropped) log('rights purge: removed', tgDropped, 'Telegram imports with no licence basis');
+
+  /* Every remaining record gets a verdict or nothing. The shape the reader gate
+     reads: rights { status: 'pd' | 'cc' | 'licensed', evidence: the specific
+     basis that was checked }. A record without it is not readable, and readable
+     is only ever set here, next to the evidence. */
+  /* Author-death verdicts, written by scripts/author-death.py: one verdict per
+     author, applied to all of that author's records. Only an author whose death
+     year two sources agree on earns anything here. */
+  let AUTHOR_DEATH = {};
+  try {
+    const adPath = path.join(DATA, 'author-death.json');
+    if (existsSync(adPath)) AUTHOR_DEATH = JSON.parse(require('node:fs').readFileSync(adPath, 'utf8'));
+  } catch (e) { log('author verdicts unreadable', e.message); }
+
+  /* Licence evidence from an earlier build is not evidence: the legends list is
+     the only thing allowed to put a death-year basis on a record in this build,
+     and law texts keep theirs. Anything else that still says "died" is stale and
+     goes, or a purged title comes back on an old sentence. */
+  const currentLegendIds = new Set(legendItems.map((b) => b.id));
+  for (const b of items) {
+    if (b.law) continue;
+    if (b.licence && /died/i.test(String(b.licence)) && !currentLegendIds.has(b.id)) {
+      delete b.licence;
+      delete b.legend;
+    }
+  }
+
+  function rightsVerdict(b) {
+    /* One rule, applied the same way to every record: a work is out of term in
+       Morocco when its author died at least 70 years ago, counted to the end of
+       the calendar year (law 2-00, article 25 as amended by law 34-05, 2006).
+
+       Nothing else is accepted. Not a Gutenberg prefix: that is a United States
+       clearance and he is in Morocco. Not "the archive lets you read it". Not an
+       assumed collection membership. A record with no verified death year stays
+       unreadable, however obvious it looks. */
+    if (b.metaOnly || b.audio || rights.knownTextBlock(b)) return null;
+    if (b.legend && currentLegendIds.has(b.id) && b.licence) return { status:'pd', evidence:String(b.licence) };
+    if (b.law && b.licence && b.evidence && /official text/i.test(String(b.licence))) {
+      return { status:'pd', evidence:String(b.evidence) };
+    }
+    // Author-only grants are not accepted: translators, editors and editions need review.
+    return null;
+  }
+  let verified = 0;
+  for (const b of items) {
+    const v = rightsVerdict(b);
+    if (v) {
+      b.rights = v;
+      b.readable = true;
+      verified++;
+      if (b.legend) b.rightsReviewed = true;
+    } else {
+      /* A stale verdict from an earlier build must not survive: the store keeps
+         whatever the last run wrote, and a rights claim no longer backed by
+         evidence has to disappear with the evidence. */
+      delete b.rights;
+      delete b.rightsReviewed;
+      b.readable = false;
+    }
+  }
+  log('rights: ', verified, 'records with a verified basis,', items.length - verified, 'without');
+
+  /* Narration grants, written by scripts/narration.py: the exact text file and
+     the verified rights evidence, per record. A record without a grant simply
+     carries none, so the site never offers a narration it cannot honour. */
+  const narrPath = path.join(DATA, 'narration.json');
+  if (existsSync(narrPath)) {
+    try {
+      const narr = JSON.parse(await readFile(narrPath, 'utf8'));
+      let granted = 0;
+      for (const b of items) {
+        const g = narr[b.ident || b.id];
+        if (rights.allowsReader(b) && g && g.text && g.rights && !/50 years/i.test(g.rights)) { b.narration = g; granted++; }
+      }
+      if (granted) log('narration grants applied to', granted, 'records');
+    } catch (e) { log('narration grants unreadable', e.message); }
   }
 
   /* Formats: the archive's own file inventory, written by scripts/formats.py.
@@ -1140,6 +1364,35 @@ async function main() {
 
   const videoCount = SKIP_VIDEOS ? 0 : await buildVideos(today).catch((e) => { log('videos failed', e.message); return 0; });
 
+  /* The hero on the audio shelf needs about two dozen cards to paint, not a
+     whole shard: a small front file with the fields a card shows and no track
+     URLs, so the first screen stays light while the library grows. Arabic
+     first, because that is the side he asked about, then the rest. */
+  const audioAll = items.filter((b) => b.audio && b.ar && b.humanQualityReviewed === true);
+  const front = audioAll
+    .slice()
+    .sort((a, b) => (b.ar ? 1 : 0) - (a.ar ? 1 : 0) || (b.downloads || 0) - (a.downloads || 0))
+    .slice(0, 24)
+    .map((b) => ({
+      id: b.id,
+      title: String(b.title || '').slice(0, 90),
+      author: String(b.author || '').slice(0, 60),
+      cover: b.cover || '',
+      lang: b.lang || 'other',
+      duration: b.audio.d,
+      trackCount: b.audio.tc,
+      arHumanNarration: !!(b.ar && b.audio.narrator === 'human'),
+      qualityReview: b.audio.qualityReview,
+      humanQualityReviewed:true,
+    }));
+  await writeFile(path.join(DATA, 'audio-front.json'), JSON.stringify({
+    generatedAt: new Date().toISOString(),
+    total: audioAll.length,
+    arabic: audioAll.filter((b) => b.ar).length,
+    items: front,
+  }));
+  log('audio front', front.length, 'cards of', audioAll.length);
+
   const manifest = await writeManifest(items, shelfNames, shards, {
     arabic: arabic.length,
     english: english.length,
@@ -1156,6 +1409,7 @@ async function main() {
     searchIndexBytes: indexes.title,
     videos: videoCount,
     audiobooks: items.filter((b) => b.audio).length,
+    narrationGrants: items.filter((b) => b.narration).length,
     sources: [
       'Internet Archive — Arabic texts (free to read, no lending)',
       'Project Gutenberg on the Internet Archive',
