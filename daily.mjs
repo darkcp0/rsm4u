@@ -1,13 +1,28 @@
 #!/usr/bin/env node
-/* RSM4U catalogue builder — Arabic library.
-   Source: Internet Archive, Arabic texts (language:ara), public items only
-   (lending/print-disabled collections excluded). Each item has scanned page
-   images the site can show in the reader, page by page.
-   No API key. No per-item metadata call: the reader asks for the page count.
+/* RSM4U catalogue builder.
 
-   Usage: node daily.mjs [--root .] [--target 2000] [--new 60]
+   Builds the whole catalogue from the Internet Archive into the sharded layout
+   the site reads (see catalog.js):
+
+     data/manifest.json   shelves, counts, samples, newest and popular rows
+     data/s/NNNN.json     shards of 2,000 full records
+     data/q/<letter>.json search index, one file per first letter
+     data/qa/<letter>.json author index, author -> identifiers
+     data/idx/NN.json     identifier -> position in the catalogue
+
+   Modes
+     --mode auto           full build when there is no catalogue yet, else a
+                           small incremental top-up (what the daily run does)
+     --mode full           re-harvest from scratch up to --target items
+     --mode incremental    keep the catalogue, add --new fresh items
+
+   Only items that actually open are imported: the search query keeps items that
+   have page scans (imagecount >= 2) or an OCR text layer (DjVuTxt), and drops
+   the lending and print-disabled collections.
+
+   Usage: node daily.mjs [--root .] [--target 100000] [--new 400] [--mode auto]
 */
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, readdir, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -17,6 +32,7 @@ import { createRequire } from 'node:module';
    metadata, and never for the publishers and series rights.js blocks. */
 const require = createRequire(import.meta.url);
 const rights = require('./rights.js');
+const cat = require('./catalog.js');
 
 const args = process.argv.slice(2);
 const argOf = (name, dflt) => {
@@ -24,18 +40,24 @@ const argOf = (name, dflt) => {
   return i >= 0 && args[i + 1] ? args[i + 1] : dflt;
 };
 const ROOT = path.resolve(argOf('root', '.'));
-const TARGET = Number(argOf('target', '2000'));
-const NEW_PER_RUN = Number(argOf('new', '60'));
-const BOOKS_PATH = path.join(ROOT, 'books.json');
-const VIDEOS_PATH = path.join(ROOT, 'videos.json');
-const META_PATH = path.join(ROOT, 'meta.json');
+const TARGET = Number(argOf('target', '100000'));
+const NEW_PER_RUN = Number(argOf('new', '400'));
+const MODE = String(argOf('mode', 'auto'));
+const HARVEST_DIR = String(argOf('harvest-dir', ''));
+const SKIP_VIDEOS = args.indexOf('--skip-videos') >= 0;
+const SKIP_COMICS = args.indexOf('--skip-comics') >= 0;
+const SKIP_VERIFY = args.indexOf('--skip-verify') >= 0;
 
-const UA = 'RSM4U-catalogue-builder/1.0 (+https://darkcp0.github.io/rsm4u/)';
+const DATA = path.join(ROOT, 'data');
+const META_PATH = path.join(ROOT, 'meta.json');
+const VIDEOS_PATH = path.join(ROOT, 'videos.json');
+
+const UA = 'RSM4U-catalogue-builder/2.0 (+https://darkcp0.github.io/rsm4u/)';
 const IA = 'https://archive.org';
 const log = (...a) => console.log('[rsm4u]', ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function getJson(url, tries = 4) {
+async function getJson(url, tries = 5) {
   for (let i = 0; i < tries; i++) {
     try {
       const res = await fetch(url, { headers: { 'user-agent': UA }, redirect: 'follow' });
@@ -44,24 +66,22 @@ async function getJson(url, tries = 4) {
       return await res.json();
     } catch (e) {
       if (i === tries - 1) throw e;
-      await sleep(500 * (i + 1));
+      await sleep(800 * (i + 1));
     }
   }
 }
 
-async function pool(items, worker, size = 20) {
+async function pool(items, worker, size = 12) {
   const queue = items.slice();
   const runners = Array.from({ length: Math.min(size, queue.length || 1) }, async () => {
-    while (queue.length) {
-      const item = queue.shift();
-      await worker(item);
-    }
+    while (queue.length) await worker(queue.shift());
   });
   await Promise.all(runners);
 }
 
 const clean = (s, n = 220) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
-const arabic = /[\u0600-\u06FF]/;
+const pad = (n, w) => { let s = String(n); while (s.length < w) s = '0' + s; return s; };
+const arabic = cat.ARABIC;
 
 /* ---------- categories ---------- */
 const CATS = [
@@ -76,7 +96,7 @@ const CATS = [
   ['selfdev', /(تنمية|تطوير الذات|النجاح|السعادة|عادة|عادات|تحفيز|self.?help)/i],
   ['medicine', /(طب|طبي|صحة|مرض|أمراض|دواء|تشريح|medicine|health|medical)/i],
   ['science', /(علوم|علمي|فيزياء|كيمياء|رياضيات|فلك|أحياء|science|physics|math)/i],
-  ['language', /(لغة|نحو|صرف|معجم|قاموس|إملاء|بلاغة|dictionary|grammar)/i],
+  ['language', /(لغة|نحو|صرف|معجم|قاموس|إملاء|dictionary|grammar)/i],
   ['economy', /(اقتصاد|مالية|تجارة|أعمال|business|economy)/i],
   ['politics', /(سياسة|سياسي|حكم|دستور|politics)/i],
   ['cooking', /(طبخ|طعام|مطبخ|حلويات|cooking)/i],
@@ -88,16 +108,96 @@ function catsFor(hay) {
   return out;
 }
 
-/* ---------- Internet Archive search ---------- */
-const BASE_Q = 'language:ara AND mediatype:texts AND -collection:inlibrary AND -collection:printdisabled';
-async function iaSearch({ sort = 'downloads desc', rows = 500, page = 1, extra = '' }) {
+/* Shelves in display order. Every item gets exactly one, so a shelf is a
+   contiguous run of the catalogue and browsing loads one shard, not a list. */
+const SHELF_META = [
+  ['novels', 'روايات', 'Novels'],
+  ['stories', 'قصص', 'Stories'],
+  ['kids', 'كتب وقصص الأطفال', 'Children'],
+  ['religion', 'كتب دينية', 'Religion'],
+  ['history', 'تاريخ وحضارة', 'History'],
+  ['literature', 'أدب', 'Literature'],
+  ['poetry', 'شعر ودواوين', 'Poetry'],
+  ['philosophy', 'فلسفة وفكر', 'Philosophy'],
+  ['selfdev', 'تنمية ذاتية', 'Self-development'],
+  ['medicine', 'طب وصحة', 'Medicine & health'],
+  ['science', 'علوم', 'Science'],
+  ['language', 'لغة ومعاجم', 'Language'],
+  ['economy', 'اقتصاد وأعمال', 'Economy & business'],
+  ['politics', 'سياسة', 'Politics'],
+  ['cooking', 'طبخ', 'Cooking'],
+  ['travel', 'رحلات وجغرافيا', 'Travel'],
+  ['general', 'كتب عامة', 'General'],
+  ['comics', 'قصص مصورة وكوميكس', 'Comics & manga'],
+  ['en-all', 'كتب بالإنجليزية', 'English books'],
+];
+const SHELF_IDS = SHELF_META.map((s) => s[0]);
+const GENRE_SHELVES = ['novels', 'stories', 'religion', 'history', 'literature', 'poetry', 'philosophy', 'selfdev', 'medicine', 'science', 'language', 'economy', 'politics', 'cooking', 'travel'];
+
+function shelfOf(b) {
+  if (b.comic) return 'comics';
+  if (b.lang === 'en') return 'en-all';
+  if (b.kids) return 'kids';
+  const g = b.genres || [];
+  for (const id of GENRE_SHELVES) if (g.includes(id)) return id;
+  return 'general';
+}
+
+/* ---------- Internet Archive ---------- */
+const TEXT_BASE = 'mediatype:texts AND -collection:inlibrary -collection:printdisabled AND (imagecount:[2 TO 99999] OR format:DjVuTxt)';
+const Q_ARABIC = 'language:ara AND ' + TEXT_BASE;
+const Q_ENGLISH = 'language:eng AND mediatype:texts AND collection:gutenberg';
+const Q_COMICS = 'mediatype:texts AND collection:(comics OR comics_in_manga) AND -collection:inlibrary';
+const SCRAPE_FIELDS = 'identifier,title,creator,year,language,downloads,publicdate,subject';
+
+/* The scrape API walks the whole result set with a cursor, which is how a full
+   100,000-item build stays inside the runner's time limit: 10,000 rows a call,
+   no deep-paging cap. */
+async function scrape(q, onPage, cacheKey) {
+  let cursor = null, seen = 0, total = null;
+  const dir = HARVEST_DIR ? path.join(HARVEST_DIR, cacheKey) : '';
+  if (dir) await mkdir(dir, { recursive: true });
+  for (let page = 1; page <= 400; page++) {
+    const cacheFile = dir ? path.join(dir, pad(page, 3) + '.json') : '';
+    let d = null;
+    if (cacheFile && existsSync(cacheFile)) {
+      try { d = JSON.parse(await readFile(cacheFile, 'utf8')); } catch (e) { d = null; }
+    }
+    if (!d) {
+      const u = new URL(IA + '/services/search/v1/scrape');
+      u.searchParams.set('q', q);
+      u.searchParams.set('fields', SCRAPE_FIELDS);
+      u.searchParams.set('count', '10000');
+      if (cursor) u.searchParams.set('cursor', cursor);
+      try {
+        d = await getJson(u.toString());
+      } catch (e) {
+        log('scrape page', page, 'failed', e.message);
+        break;
+      }
+      if (cacheFile) await writeFile(cacheFile, JSON.stringify(d));
+      await sleep(250);
+    }
+    const items = (d && d.items) || [];
+    if (total === null) total = d && d.total;
+    seen += items.length;
+    onPage(items);
+    if (!items.length || !d.cursor || d.cursor === cursor) break;
+    cursor = d.cursor;
+    if (page % 5 === 0) log('scrape', seen, '/', total);
+  }
+  log('scraped', seen, 'of', total);
+  return { seen, total };
+}
+
+async function advancedSearch(q, { rows = 1000, page = 1, sort = 'downloads desc' } = {}) {
   const params = new URLSearchParams();
-  params.set('q', extra ? `${BASE_Q} AND (${extra})` : BASE_Q);
+  params.set('q', q);
   params.set('rows', String(rows));
   params.set('page', String(page));
   params.set('output', 'json');
   params.set('sort[]', sort);
-  ['identifier', 'title', 'creator', 'year', 'subject', 'downloads', 'publicdate', 'collection'].forEach((f) => params.append('fl[]', f));
+  ['identifier', 'title', 'creator', 'year', 'subject', 'downloads', 'publicdate', 'imagecount', 'language'].forEach((f) => params.append('fl[]', f));
   const d = await getJson(`${IA}/advancedsearch.php?${params.toString()}`);
   return (d && d.response && d.response.docs) || [];
 }
@@ -118,46 +218,64 @@ function cleanTitle(s) {
     const al = a.toLowerCase(), bl = b.toLowerCase();
     if (al === bl || al.indexOf(bl) === 0 || bl.indexOf(al) === 0) t = a.length >= b.length ? a : b;
   }
-
   const p2 = t.split(/\s+[-–—]\s+/);
   if (p2.length === 2) {
     const ar = /[\u0600-\u06FF]/, x = p2[0].trim(), y = p2[1].trim();
     if (ar.test(x) && !ar.test(y) && y.split(/\s+/).length <= 6) t = x;
     else if (ar.test(y) && !ar.test(x) && x.split(/\s+/).length <= 6) t = y;
   }
-
   const m = t.match(/^(.*[\u0600-\u06FF].*?)\s+([A-Za-z][A-Za-z0-9.'\- ]{0,30})$/);
   if (m && m[1].length > m[2].length * 2) t = m[1];
   return t.replace(/\s{2,}/g, ' ').replace(/^[\s:;,.\-–—]+/, '').replace(/[\s:;,.\-–—]+$/, '').trim();
 }
 
-function bookFromDoc(doc, today) {
+function bookFromDoc(doc, today, lang) {
   const subjectText = Array.isArray(doc.subject) ? doc.subject.join(' ') : String(doc.subject || '');
   const title = cleanTitle(clean(doc.title, 200));
   const creator = Array.isArray(doc.creator) ? doc.creator[0] : (doc.creator || '');
   const cats = catsFor(`${title} ${subjectText}`);
   const added = /^\d{4}-\d{2}-\d{2}/.test(String(doc.publicdate || '')) ? String(doc.publicdate).slice(0, 10) : today;
-  return {
+  const b = {
     id: doc.identifier,
     src: 'ia',
     ident: doc.identifier,
     title,
     author: clean(creator, 120),
-    year: doc.year || null,
+    year: Number(doc.year) || null,
     ar: arabic.test(title),
     genres: cats.filter((c) => c !== 'kids'),
     kids: cats.includes('kids'),
-
-    downloads: doc.downloads || 0,
+    downloads: Number(doc.downloads) || 0,
     added,
   };
+  if (lang === 'en') { b.lang = 'en'; b.ar = false; }
+  const pages = parseInt(doc.imagecount, 10) || 0;
+  if (pages >= 2) b.pages = pages;
+  return b;
 }
 
-/* Comics are metadata-only unless the item itself carries public-domain or
-   Creative Commons licence evidence, and never for a blocked publisher, series
-   or item. The verdict is stored on the entry so the site can gate the reader
-   without another request, and so rights-check.mjs can audit it.
-   A failed metadata call counts as no evidence: the comic stays metadata-only. */
+/* A book only earns a place if a reader would open something. The query
+   already guarantees page scans or a text layer; this also drops titles that
+   are only digits or symbols. */
+function usable(b) {
+  if (!b || !b.id || !b.title) return false;
+  const n = cat.norm(b.title);
+  if (n.replace(/[^\p{L}]/gu, '').length < 3) return false;
+  return true;
+}
+
+function dedupe(list) {
+  const seen = new Map();
+  for (const b of list) {
+    if (!usable(b)) continue;
+    const key = cat.norm(b.title).slice(0, 90) + '|' + cat.norm(b.author).slice(0, 30);
+    const prev = seen.get(key);
+    if (!prev || (b.downloads || 0) > (prev.downloads || 0)) seen.set(key, b);
+  }
+  return [...seen.values()];
+}
+
+/* ---------- comics: the rights gate stays exactly as it was ---------- */
 async function applyComicRights(b, today) {
   let meta = null;
   try {
@@ -171,30 +289,7 @@ async function applyComicRights(b, today) {
   return b;
 }
 
-/* A book only enters the catalogue if it can really be read in the browser:
-   no lending restriction, and real page images. */
-async function verifyReadable(b) {
-  let m;
-  try {
-    m = await getJson(`${IA}/metadata/${b.ident}`);
-  } catch (e) {
-    /* A network or rate-limit error is not evidence that the book is unreadable:
-       keep it and try again next run. */
-    return 'unknown';
-  }
-  const meta = (m && m.metadata) || {};
-  const n = parseInt(meta.imagecount, 10) || 0;
-  const coll = Array.isArray(meta.collection) ? meta.collection : [meta.collection].filter(Boolean);
-  const restricted = String(meta['access-restricted-item'] || '').toLowerCase() === 'true' || coll.includes('inlibrary') || coll.includes('printdisabled');
-  if (restricted) return false;
-  if (n >= 2) { b.pages = n; b.verified = true; return true; }
-  /* No page count in metadata: the reader can still find the pages through the
-     IIIF manifest, so keep the book unless it is explicitly restricted. */
-  b.verified = true;
-  return true;
-}
-
-/* ---------- animation (openly licensed only) ---------- */
+/* ---------- animation (openly licensed only, unchanged) ---------- */
 async function buildVideos(today) {
   let store = { version: 1, generatedAt: '', videos: {} };
   if (existsSync(VIDEOS_PATH)) {
@@ -249,7 +344,6 @@ async function buildVideos(today) {
     } catch (e) { /* skip */ }
   }, 20);
 
-  /* keep the 500 most-watched */
   const list = Object.values(store.videos).sort((a, b) => (b.downloads || 0) - (a.downloads || 0)).slice(0, 500);
   store.videos = Object.fromEntries(list.map((v) => [v.id, v]));
   store.version = 1;
@@ -260,198 +354,341 @@ async function buildVideos(today) {
   return list.length;
 }
 
+/* ---------- existing catalogue ---------- */
+async function loadExisting() {
+  const dir = path.join(DATA, 's');
+  const out = [];
+  if (existsSync(dir)) {
+    const files = (await readdir(dir)).filter((f) => f.endsWith('.json')).sort();
+    for (const f of files) {
+      try {
+        const rows = JSON.parse(await readFile(path.join(dir, f), 'utf8'));
+        if (Array.isArray(rows)) out.push(...rows);
+      } catch (e) { log('shard unreadable', f, e.message); }
+    }
+  }
+  if (!out.length && existsSync(path.join(ROOT, 'books.json'))) {
+    /* One-time migration from the old single-file catalogue. */
+    try {
+      const old = JSON.parse(await readFile(path.join(ROOT, 'books.json'), 'utf8'));
+      out.push(...Object.values(old.books || {}));
+      log('migrated', out.length, 'books from books.json');
+    } catch (e) { log('books.json unreadable', e.message); }
+  }
+  return out;
+}
+
+/* ---------- writing the sharded catalogue ---------- */
+async function resetDir(name) {
+  const dir = path.join(DATA, name);
+  await mkdir(dir, { recursive: true });
+  for (const f of await readdir(dir).catch(() => [])) await rm(path.join(dir, f));
+  return dir;
+}
+
+
+async function writeShards(items, shelfNames) {
+  const dir = await resetDir('s');
+  const shards = [];
+  for (let i = 0; i < items.length; i += cat.SHARD_SIZE) {
+    const chunk = items.slice(i, i + cat.SHARD_SIZE);
+    const name = 's/' + pad(i / cat.SHARD_SIZE, 4) + '.json';
+    await writeFile(path.join(dir, path.basename(name)), JSON.stringify(chunk));
+    shards.push({ f: 'data/' + name, n: chunk.length, shelf: shelfNames[i] });
+  }
+  return shards;
+}
+
+/* A shelf is a contiguous run, so it is stored as shard offsets: the browser
+   fetches one shard and slices it, with no per-shelf id list to download. */
+function rangesFor(shelfNames) {
+  const out = {};
+  let start = 0;
+  for (let i = 1; i <= shelfNames.length; i++) {
+    if (i === shelfNames.length || shelfNames[i] !== shelfNames[start]) {
+      const shelf = shelfNames[start];
+      if (!out[shelf]) out[shelf] = [];
+      let s = start;
+      while (s < i) {
+        const shard = cat.shardIndex(s);
+        const pos = s - shard * cat.SHARD_SIZE;
+        const take = Math.min(i - s, cat.SHARD_SIZE - pos);
+        out[shelf].push([shard, pos, take]);
+        s += take;
+      }
+      start = i;
+    }
+  }
+  return out;
+}
+
+function entryFor(b) {
+  const e = [String(b.title || '').slice(0, 60), String(b.author || '').slice(0, 28), b.id];
+  const readable = !b.comic || b.readable === true;
+  if (!readable) e.push(0);
+  return e;
+}
+
+async function writeIndexes(items) {
+  const qdir = await resetDir('q');
+  const qadir = await resetDir('qa');
+  const titleBuckets = new Map();
+  const authorBuckets = new Map();
+  const addTo = (map, key, val) => {
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(val);
+  };
+  for (const b of items) {
+    const e = entryFor(b);
+    /* Filed under the letter after "ال", so "الروايات" and "روايات" land in the
+       same file; the browser asks for both spellings of the query. */
+    const bare = cat.stripAl(b.title) || cat.norm(b.title);
+    const tb = cat.bucket(bare);
+    if (tb !== '_') addTo(titleBuckets, tb, e);
+    const an = cat.norm(b.author);
+    if (an.length > 2) {
+      const ab = cat.bucket(an);
+      if (ab !== '_') {
+        if (!authorBuckets.has(ab)) authorBuckets.set(ab, {});
+        const bucket = authorBuckets.get(ab);
+        const key = String(b.author || '').slice(0, 40);
+        if (!bucket[key]) bucket[key] = [];
+        bucket[key].push(b.id);
+      }
+    }
+  }
+  let biggest = { file: '', bytes: 0 };
+  let total = 0;
+  for (const [k, list] of titleBuckets) {
+    const json = JSON.stringify(list);
+    total += json.length;
+    if (json.length > biggest.bytes) biggest = { file: 'q/' + k, bytes: json.length };
+    await writeFile(path.join(qdir, k + '.json'), json);
+  }
+  let aTotal = 0;
+  for (const [k, obj] of authorBuckets) {
+    const json = JSON.stringify(obj);
+    aTotal += json.length;
+    await writeFile(path.join(qadir, k + '.json'), json);
+  }
+  /* The most-read items are always in the search pool, so a short query still
+     finds something even when its letter file is a corner of the catalogue. */
+  const top = [...items].sort((a, b) => (b.downloads || 0) - (a.downloads || 0)).slice(0, 6000).map(entryFor);
+  const topJson = JSON.stringify(top);
+  await writeFile(path.join(qdir, '_top.json'), topJson);
+  log('search index', (total / 1048576).toFixed(1) + 'MB title,', (aTotal / 1048576).toFixed(1) + 'MB author, biggest', biggest.file, (biggest.bytes / 1024).toFixed(0) + 'KB');
+  return { title: total, author: aTotal, top: topJson.length, biggest };
+}
+
+async function writeIdIndex(items) {
+  const dir = await resetDir('idx');
+  const buckets = Array.from({ length: cat.IDX_BUCKETS }, () => ({}));
+  items.forEach((b, i) => { buckets[cat.hashId(b.id)][b.id] = i; });
+  let total = 0;
+  for (let i = 0; i < buckets.length; i++) {
+    const json = JSON.stringify(buckets[i]);
+    total += json.length;
+    await writeFile(path.join(dir, pad(i, 2) + '.json'), json);
+  }
+  log('id index', (total / 1048576).toFixed(1) + 'MB in', cat.IDX_BUCKETS, 'files');
+}
+
+async function writeManifest(items, shelfNames, shards, extra) {
+  const ranges = rangesFor(shelfNames);
+  const byShelf = {};
+  items.forEach((b, i) => {
+    const shelf = shelfNames[i];
+    if (!byShelf[shelf]) byShelf[shelf] = [];
+    if (byShelf[shelf].length < 6) byShelf[shelf].push(b);
+  });
+  const shelves = SHELF_META.map(([id, ar, en]) => {
+    const list = ranges[id] || [];
+    const count = list.reduce((n, r) => n + r[2], 0);
+    const sample = (byShelf[id] || []).map((b) => [String(b.title || '').slice(0, 60), b.author || '', b.id]);
+    return { id, ar, en, count, ranges: list, sample };
+  }).filter((s) => s.count > 0);
+
+  const newest = [...items]
+    .filter((b) => (b.downloads || 0) >= 15)
+    .sort((a, b) => String(b.added || '').localeCompare(String(a.added || '')))
+    .slice(0, 60)
+    .map((b) => [String(b.title || '').slice(0, 70), b.author || '', b.id]);
+  const popular = [...items]
+    .sort((a, b) => (b.downloads || 0) - (a.downloads || 0))
+    .slice(0, 80)
+    .map((b) => [String(b.title || '').slice(0, 70), b.author || '', b.id]);
+  const feat = items.find((b) => b.ar && !b.comic && b.title && b.author) || items[0];
+
+  const manifest = {
+    v: 3,
+    generatedAt: new Date().toISOString(),
+    total: items.length,
+    shardSize: cat.SHARD_SIZE,
+    shards: shards.map((s) => ({ f: s.f, n: s.n })),
+    shelves,
+    newest,
+    popular,
+    featured: feat ? { t: String(feat.title || '').slice(0, 90), a: feat.author || '', id: feat.id, y: feat.year || null } : null,
+    stats: extra,
+  };
+  await writeFile(path.join(DATA, 'manifest.json'), JSON.stringify(manifest));
+  return manifest;
+}
+
+/* ---------- main ---------- */
 async function main() {
-  let store = { version: 2, generatedAt: '', books: {}, shelves: [] };
-  if (existsSync(BOOKS_PATH)) {
-    try {
-      const prev = JSON.parse(await readFile(BOOKS_PATH, 'utf8'));
-      if (prev && prev.books && prev.version === 2) store = prev;
-    } catch (e) { log('existing books.json unreadable, starting fresh'); }
-  }
   const today = new Date().toISOString().slice(0, 10);
-  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  await mkdir(DATA, { recursive: true });
+  const haveManifest = existsSync(path.join(DATA, 'manifest.json'));
+  const mode = MODE === 'auto' ? (haveManifest ? 'incremental' : 'full') : MODE;
+  log('mode', mode, 'target', TARGET);
 
-  const have = new Set(Object.keys(store.books));
-  const docs = [];
-  const pages = Math.max(6, Math.ceil(TARGET / 500) * 2);
-  for (let p = 1; p <= pages; p++) {
-    try {
-      const got = await iaSearch({ sort: 'downloads desc', rows: 500, page: p });
-      docs.push(...got);
-      log('popular page', p, got.length);
-      if (got.length < 500) break;
-      await sleep(400);
-    } catch (e) { log('search failed page', p, e.message); }
-  }
-  /* targeted pulls so the fiction and children shelves are real, not leftovers */
-  const FOCUS = [
-    'title:رواية OR title:روايات OR subject:روايات',
-    'subject:"قصص أطفال" OR subject:"أدب الأطفال" OR title:حكايات OR title:"قصص للأطفال"',
-    'title:قصص OR subject:"قصص قصيرة"',
-    'subject:"أدب عربي" OR subject:"الأدب العربي"',
-  ];
-  for (const extra of FOCUS) {
-    try {
-      const got = await iaSearch({ sort: 'downloads desc', rows: 200, page: 1, extra });
-      docs.push(...got);
-      log('focus', extra.slice(0, 30), got.length);
-    } catch (e) { log('focus failed', e.message); }
-  }
+  const existing = await loadExisting();
+  const byId = new Map(existing.map((b) => [b.id, b]));
+  log('existing records', existing.length);
 
-  /* English section: same rules, its own shelves */
-  let enDocs = [];
-  try {
-    const params = new URLSearchParams();
-    params.set('q', 'language:eng AND mediatype:texts AND collection:gutenberg');
-    params.set('rows', '1500'); params.set('page', '1'); params.set('output', 'json');
-    params.set('sort[]', 'downloads desc');
-    ['identifier', 'title', 'creator', 'year', 'subject', 'downloads', 'publicdate'].forEach((f) => params.append('fl[]', f));
-    const d = await getJson(`${IA}/advancedsearch.php?${params.toString()}`);
-    enDocs = (d && d.response && d.response.docs) || [];
-    log('english', enDocs.length);
-  } catch (e) { log('english failed', e.message); }
-
-  /* Comics & illustrated stories */
+  /* --- comics keep their stored rights verdict; the list is refreshed on a full build --- */
   let comicDocs = [];
-  try {
-    const params = new URLSearchParams();
-    params.set('q', 'mediatype:texts AND collection:(comics OR comics_in_manga) AND -collection:inlibrary');
-    params.set('rows', '200'); params.set('page', '1'); params.set('output', 'json');
-    params.set('sort[]', 'downloads desc');
-    ['identifier', 'title', 'creator', 'year', 'subject', 'downloads', 'publicdate'].forEach((f) => params.append('fl[]', f));
-    const d = await getJson(`${IA}/advancedsearch.php?${params.toString()}`);
-    comicDocs = (d && d.response && d.response.docs) || [];
-    log('comics', comicDocs.length);
-  } catch (e) { log('comics failed', e.message); }
+  if (mode === 'full') {
+    try {
+      comicDocs = await advancedSearch(Q_COMICS, { rows: 200, page: 1 });
+      log('comic docs', comicDocs.length);
+    } catch (e) { log('comics failed', e.message); }
+  }
+  const comics = existing.filter((b) => b.comic);
+  for (const doc of comicDocs) {
+    if (!doc || !doc.identifier || !doc.title) continue;
+    const b = bookFromDoc(doc, today, 'en');
+    b.comic = true;
+    if (byId.has(b.id)) Object.assign(byId.get(b.id), b);
+    else { comics.push(b); byId.set(b.id, b); }
+  }
 
-  /* fresh Arabic items, for the daily additions */
-  let fresh = [];
-  try {
-    fresh = await iaSearch({ sort: 'publicdate desc', rows: 200, page: 1 });
-    log('fresh', fresh.length);
-  } catch (e) { log('fresh failed', e.message); }
+  /* --- Arabic: the whole freely-readable set, best-loved first --- */
+  let arabicNew = [];
+  if (mode === 'full') {
+    const acc = [];
+    await scrape(Q_ARABIC, (rows) => {
+      for (const doc of rows) {
+        if (!doc || !doc.identifier || !doc.title) continue;
+        const b = bookFromDoc(doc, today);
+        if (b.ar) acc.push(b);
+      }
+    }, 'arabic');
+    log('arabic candidates', acc.length);
+    arabicNew = dedupe(acc).sort((a, b) => (b.downloads || 0) - (a.downloads || 0));
+    log('arabic after dedupe', arabicNew.length);
+  } else {
+    const fresh = [];
+    for (let p = 1; p <= 3; p++) {
+      try {
+        fresh.push(...(await advancedSearch(Q_ARABIC, { rows: 1000, page: p, sort: 'publicdate desc' })));
+      } catch (e) { log('fresh page', p, 'failed', e.message); }
+    }
+    const mapped = fresh.map((d) => bookFromDoc(d, today)).filter((b) => b.ar && usable(b) && !byId.has(b.id));
+    arabicNew = dedupe(mapped).slice(0, NEW_PER_RUN);
+    log('fresh arabic', fresh.length, 'new', arabicNew.length);
+  }
 
-  let added = 0;
-  const addDoc = (doc) => {
-    if (!doc || !doc.identifier || !doc.title) return;
-    if (store.books[doc.identifier]) return;
-    if (added >= TARGET && !have.size) return;
-    const b = bookFromDoc(doc, today);
-    if (!b.ar) return; /* Arabic titles only */
-    store.books[b.id] = b;
-    added++;
-  };
-  docs.forEach(addDoc);
-  fresh.forEach((d) => {
-    if (!store.books[d.identifier] && added < TARGET + NEW_PER_RUN) addDoc(d);
+  /* --- English: Project Gutenberg through the archive, freely readable --- */
+  let englishNew = [];
+  if (mode === 'full') {
+    const acc = [];
+    await scrape(Q_ENGLISH, (rows) => {
+      for (const doc of rows) {
+        if (!doc || !doc.identifier || !doc.title) continue;
+        acc.push(bookFromDoc(doc, today, 'en'));
+      }
+    }, 'english');
+    englishNew = dedupe(acc).sort((a, b) => (b.downloads || 0) - (a.downloads || 0));
+    log('english candidates', englishNew.length);
+  }
+
+  /* --- assemble --- */
+  const kept = mode === 'full' ? [] : existing.filter((b) => !b.comic);
+  const fresh = [...arabicNew, ...englishNew].filter((b) => mode === 'full' || !byId.has(b.id));
+  const all = [...kept, ...fresh, ...comics];
+  const unique = dedupe(all);
+  log('assembled', unique.length, '(arabic new', arabicNew.length, 'english new', englishNew.length, 'comics', comics.length + ')');
+
+  /* Budget: Arabic first, then English, then the comics shelf. */
+  let arabic = unique.filter((b) => !b.comic && b.lang !== 'en').sort((a, b) => (b.downloads || 0) - (a.downloads || 0));
+  let english = unique.filter((b) => !b.comic && b.lang === 'en').sort((a, b) => (b.downloads || 0) - (a.downloads || 0));
+  const comicList = unique.filter((b) => b.comic);
+  const budgetAr = Math.max(0, TARGET + (mode === 'full' ? 0 : 2000) - comicList.length - english.length);
+  /* Over budget: keep the most-read and drop the tail. Deliberately no
+     "keep the newest" rule, so a run at the target produces the same
+     catalogue and the repository does not grow by a full rewrite every day. */
+  if (arabic.length > budgetAr) arabic = arabic.slice(0, budgetAr);
+  let items = [...arabic, ...english, ...comicList];
+  if (items.length < TARGET) log('short of target by', TARGET - items.length, '(no more free items on the archive)');
+
+  /* Re-check the comics every run: a stale verdict must not keep a reader. */
+  log('re-checking comic rights', comicList.length);
+  if (!SKIP_COMICS) await pool(comicList, async (b) => { await applyComicRights(b, today); }, 6);
+  log('comics with a reader', comicList.filter((b) => b.readable === true).length);
+
+  /* A sample of the rest, so a dead item is found and dropped. */
+  /* Spot-check a sample against the item's own metadata on a full build only:
+     the import query already guarantees page scans or a text layer, and a
+     daily re-check of random items would rewrite every shard for nothing. */
+  const sample = mode === 'full' ? items.filter((b) => !b.comic && !b.verified) : [];
+  for (let i = sample.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [sample[i], sample[j]] = [sample[j], sample[i]]; }
+  const toCheck = SKIP_VERIFY ? [] : sample.slice(0, 200);
+  log('verifying sample', toCheck.length);
+  const dead = new Set();
+  await pool(toCheck, async (b) => {
+    try {
+      const m = await getJson(`${IA}/metadata/${b.ident}`);
+      const meta = (m && m.metadata) || {};
+      const coll = Array.isArray(meta.collection) ? meta.collection : [meta.collection].filter(Boolean);
+      const restricted = String(meta['access-restricted-item'] || '').toLowerCase() === 'true' || coll.includes('inlibrary') || coll.includes('printdisabled');
+      const hasPages = (parseInt(meta.imagecount, 10) || 0) >= 2;
+      const hasText = (m.files || []).some((f) => /djvu\.txt$|_djvu\.xml$/i.test(f.name));
+      if (restricted || (!hasPages && !hasText)) dead.add(b.id);
+      b.verified = true;
+    } catch (e) { /* network error is not evidence of anything */ }
+  }, 8);
+  if (dead.size) log('dropped unreadable', dead.size);
+  items = items.filter((b) => !dead.has(b.id));
+
+  /* Shelf assignment and order: shelves are contiguous, best-loved first. */
+  items.forEach((b) => { b.__shelf = shelfOf(b); });
+  items.sort((a, b) => {
+    const sa = SHELF_IDS.indexOf(a.__shelf), sb = SHELF_IDS.indexOf(b.__shelf);
+    if (sa !== sb) return sa - sb;
+    return (b.downloads || 0) - (a.downloads || 0);
   });
-  let addedEn = 0;
-  enDocs.forEach((doc) => {
-    if (!doc || !doc.identifier || !doc.title || store.books[doc.identifier]) return;
-    const b = bookFromDoc(doc, today);
-    b.lang = 'en'; b.ar = false;
-    b.kids = /child|juvenile|fairy|nursery/i.test(`${doc.title} ${Array.isArray(doc.subject) ? doc.subject.join(' ') : doc.subject || ''}`);
-    store.books[b.id] = b;
-    addedEn++;
+  const shelfNames = items.map((b) => b.__shelf);
+  for (const b of items) delete b.__shelf;
+
+  const counts = {};
+  for (const name of shelfNames) counts[name] = (counts[name] || 0) + 1;
+
+  const shards = await writeShards(items, shelfNames);
+  const indexes = await writeIndexes(items);
+  await writeIdIndex(items);
+
+  const videoCount = SKIP_VIDEOS ? 0 : await buildVideos(today).catch((e) => { log('videos failed', e.message); return 0; });
+
+  const manifest = await writeManifest(items, shelfNames, shards, {
+    arabic: arabic.length,
+    english: english.length,
+    comics: comicList.length,
+    shelves: Object.keys(counts).length,
   });
-  let addedComics = 0;
-  await pool(comicDocs, async (doc) => {
-    if (!doc || !doc.identifier || !doc.title || store.books[doc.identifier]) return;
-    const b = bookFromDoc(doc, today);
-    b.lang = 'en'; b.ar = false; b.comic = true;
-    await applyComicRights(b, today);
-    store.books[b.id] = b;
-    addedComics++;
-  }, 6);
-  log('books in catalogue', Object.keys(store.books).length, 'added this run', added, 'en', addedEn, 'comics', addedComics);
-
-  /* Re-check every comic already in the catalogue, so a stale entry, a hand
-     edit or a changed item cannot keep a reader it no longer earns. */
-  const comicsInStore = Object.values(store.books).filter((b) => b.comic);
-  log('re-checking comic rights', comicsInStore.length);
-  await pool(comicsInStore, async (b) => { await applyComicRights(b, today); }, 6);
-  log('comics with a reader', comicsInStore.filter((b) => b.readable === true).length);
-
-  /* Verify readability, so nothing in the catalogue can dead-end. */
-  /* Verify in batches: the archive rate-limits bulk metadata calls, so each run
-     checks a slice and the rest are checked on following runs. */
-  const unverified = Object.values(store.books).filter((b) => !b.verified).slice(0, 2500);
-  log('verifying', unverified.length);
-  await pool(unverified, async (b) => {
-    const ok = await verifyReadable(b);
-    if (ok === false) delete store.books[b.id];
-  }, 12);
-  log('after verification', Object.keys(store.books).length);
-  try { await writeFile(BOOKS_PATH, JSON.stringify({ ...store, shelves: [] })); } catch (e) {}
-
-  /* shelves */
-  const all = Object.values(store.books);
-  const ids = (list) => list.map((b) => b.id);
-  const arBooks = all.filter((b) => b.lang !== 'en');
-  const enBooks = all.filter((b) => b.lang === 'en');
-  const byCat = (c) => ids(arBooks.filter((b) => (b.genres || []).includes(c)));
-  const byDownloads = [...all].sort((a, b) => (b.downloads || 0) - (a.downloads || 0));
-
-  const shelves = [];
-  const push = (id, ar, en, list) => {
-    const uniq = [...new Set(list)].filter((x) => store.books[x]);
-    if (uniq.length >= 4) shelves.push({ id, ar, en, ids: uniq });
-  };
-  let newIds = ids(all.filter((b) => b.added >= weekAgo)).sort((a, b) => (store.books[a].added < store.books[b].added ? 1 : -1));
-  if (newIds.length < 20) newIds = ids([...all].sort((a, b) => (a.added < b.added ? 1 : -1)).slice(0, 60));
-
-  push('new', 'أحدث الإضافات', 'New this week', newIds.slice(0, 60));
-  push('novels', 'روايات', 'Novels', byCat('novels'));
-  push('kids', 'كتب وقصص الأطفال', 'Children', ids(all.filter((b) => b.kids)));
-  push('stories', 'قصص', 'Stories', byCat('stories'));
-  push('religion', 'كتب دينية', 'Religion', byCat('religion'));
-  push('history', 'تاريخ وحضارة', 'History', byCat('history'));
-  push('literature', 'أدب', 'Literature', byCat('literature'));
-  push('poetry', 'شعر ودواوين', 'Poetry', byCat('poetry'));
-  push('philosophy', 'فلسفة وفكر', 'Philosophy', byCat('philosophy'));
-  push('selfdev', 'تنمية ذاتية', 'Self-development', byCat('selfdev'));
-  push('medicine', 'طب وصحة', 'Medicine & health', byCat('medicine'));
-  push('science', 'علوم', 'Science', byCat('science'));
-  push('language', 'لغة ومعاجم', 'Language', byCat('language'));
-  push('economy', 'اقتصاد وأعمال', 'Economy & business', byCat('economy'));
-  push('politics', 'سياسة', 'Politics', byCat('politics'));
-  push('cooking', 'طبخ', 'Cooking', byCat('cooking'));
-  push('travel', 'رحلات وجغرافيا', 'Travel', byCat('travel'));
-  push('popular', 'الأكثر قراءة', 'Most read', ids(byDownloads.slice(0, 80)));
-  push('adults', 'للناشئة والكبار', 'For teens & adults', ids(arBooks.filter((b) => !b.kids)));
-  push('comics', 'قصص مصورة وكوميكس', 'Comics & manga', ids(all.filter((b) => b.comic)));
-  push('en-all', 'English books', 'English books', ids(enBooks));
-  push('en-novels', 'English novels', 'English novels', ids(enBooks.filter((b) => (b.genres || []).includes('novels') || (b.genres || []).includes('stories'))));
-  push('en-kids', 'English for children', 'English for children', ids(enBooks.filter((b) => b.kids)));
-
-  /* prune anything no shelf shows, keep the file lean */
-  const used = new Set(shelves.flatMap((s) => s.ids));
-  for (const id of Object.keys(store.books)) if (!used.has(id)) delete store.books[id];
-
-  store.version = 2;
-  store.generatedAt = new Date().toISOString();
-  store.shelves = shelves;
-  store.counts = {
-    books: Object.keys(store.books).length,
-    kids: all.filter((b) => b.kids).length,
-    english: enBooks.length,
-    shelves: shelves.length,
-  };
-
-  const videoCount = await buildVideos(today).catch((e) => { log('videos failed', e.message); return 0; });
-
-  const json = JSON.stringify(store);
-  await writeFile(BOOKS_PATH, json);
   await writeFile(META_PATH, JSON.stringify({
-    lastRun: store.generatedAt,
-    books: store.counts.books,
-    kids: store.counts.kids,
-    shelves: shelves.length,
-    addedThisRun: added,
+    lastRun: manifest.generatedAt,
+    mode,
+    books: items.length,
+    shelves: manifest.shelves.length,
+    shards: shards.length,
+    counts,
+    searchIndexBytes: indexes.title,
     videos: videoCount,
-    sources: ['Internet Archive — Arabic texts'],
+    sources: ['Internet Archive — Arabic texts', 'Project Gutenberg on the Internet Archive'],
   }, null, 1));
-  log('wrote', BOOKS_PATH, 'books', store.counts.books, 'bytes', json.length);
+  log('done:', items.length, 'books in', shards.length, 'shards,', manifest.shelves.length, 'shelves');
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
