@@ -115,6 +115,24 @@
     return b.cover || b.olCover || '';
   }
 
+  /* Covers load only when the card is near the viewport: archive.org throttles
+     hundreds of parallel image requests, which is what left cards blank. */
+  var artObserver = null;
+  function observeArt(art, b) {
+    if (!('IntersectionObserver' in window)) { paintArt(art, b); return; }
+    if (!artObserver) {
+      artObserver = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) {
+          if (!en.isIntersecting) return;
+          artObserver.unobserve(en.target);
+          paintArt(en.target, en.target.__book);
+        });
+      }, { rootMargin: '500px 0px' });
+    }
+    art.__book = b;
+    artObserver.observe(art);
+  }
+
   /* Never leave a blank card: if the image has not arrived in time, draw one. */
   function paintArt(art, b) {
     var cover = coverFor(b);
@@ -148,7 +166,7 @@
     else if (isReadable(b)) { badge.textContent = t('badge.read'); }
     else { badge.textContent = t('badge.info'); badge.classList.add('is-info'); }
     art.appendChild(badge);
-    paintArt(art, b);
+    observeArt(art, b);
     a.appendChild(art);
     a.appendChild(el('div', 'card-title', I.field(b, 'title')));
     a.appendChild(el('div', 'card-sub', b.author || ''));
