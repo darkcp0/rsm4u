@@ -114,6 +114,19 @@
       stage.appendChild(wrap);
     }
     img.style.width = zoom + '%';
+    img.onerror = function () {
+      if (page === 0 && !window.__rsm4uEmbedded) {
+        /* Some items have no page images at that path: show the archive's own reader. */
+        window.__rsm4uEmbedded = true;
+        stage.innerHTML = '';
+        var f = document.createElement('iframe');
+        f.className = 'reader-frame';
+        f.src = 'https://archive.org/embed/' + encodeURIComponent(book.ident);
+        f.setAttribute('allowfullscreen', 'true');
+        stage.appendChild(f);
+        pager.hidden = true;
+      }
+    };
     img.src = pageUrl(page);
     posEl.textContent = (page + 1) + ' / ' + total;
     document.getElementById('prev').disabled = page === 0;
