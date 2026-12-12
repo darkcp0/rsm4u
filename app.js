@@ -119,6 +119,7 @@
       L ? L.list() : Promise.resolve([])
     ]).then(function (res) {
       state.manifest = res[0];
+      state.manifest.shelves = (state.manifest.shelves || []).filter(function (s) { return s.id !== 'morocco-law'; });
       (res[1].items || []).forEach(function (o) { state.overrides[o.id] = o; });
       state.verifiedEditions = (res[1].verifiedEditions || []).filter(isReadable);
       state.verifiedEditions.forEach(function (b) { state.books[b.id] = b; });
@@ -171,7 +172,7 @@
   /* Books open in the reader unless the rights gate says otherwise. A search
      hit carries only its readable flag, so it never needs the full record. */
   function isReadable(b) {
-    if (!b) return false;
+    if (!b || b.law === true) return false;
     if (b._lite) return !!(b._rightsVerified && b._rd === true);
     return !!(gate && gate.allowsReader(b));
   }
