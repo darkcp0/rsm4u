@@ -950,7 +950,7 @@
     if (A.shelfById('audio')) plan.push({ key: 'audio', title: s('audio'), more: '#/shelf/audio', lazy: function () { return audioFront; }, curated: true });
     plan.push({ key: 'legends', title: s('legends'), lazy: loadLegends, curated: true });
     var acoShelf = (manifest.stats && manifest.stats.verifiedShelves || {}).aco || 0;
-    if (acoShelf >= 5) plan.unshift({ key: 'aco', title: isAr2() ? 'من التراث العربي' : 'Arabic heritage', lazy: function () { return shelfBooks('aco', 60); }, more: '#/shelf/aco', strict: true, personal: true });
+    if (acoShelf >= 5) plan.unshift({ key: 'aco', title: isAr2() ? 'من التراث العربي' : 'Arabic heritage', lazy: function () { var sh = A.shelfById('aco'); return sh ? A.loadRange(sh, 0, 60) : []; }, more: '#/shelf/aco', personal: true });
     var checkedClassics = (C.SHOW_ENGLISH_BOOKS ? A.state.verifiedEditions || [] : []).filter(function(b) { return !b.ar && !b.isReference && A.isReadable(b); });
     var classicsRow = checkedClassics.length ? {key:'checked-classics',title:isAr2() ? 'روايات عالمية كلاسيكية' : 'Classic world novels',books:checkedClassics,curated:true} : null;
     var prog = U.progressOf ? null : null;
