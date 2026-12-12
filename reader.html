@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RSM4U — قارئ الكتب</title>
+<title>RSM4BOOKS — قارئ الكتب</title>
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0b0c10">
 <link rel="icon" type="image/png" href="assets/12-dragon-badge-64.png">
@@ -119,8 +119,8 @@
 <body>
 
 <div class="bar">
-  <a class="btn" id="back-link" href="index.html">→ RSM4U</a>
-  <div class="title" id="reader-title">RSM4U</div>
+  <a class="btn" id="back-link" href="index.html">→ RSM4BOOKS</a>
+  <div class="title" id="reader-title">RSM4BOOKS</div>
   <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
     <button class="btn" id="zoom-out" type="button">−</button>
     <button class="btn" id="zoom-in" type="button">+</button>
@@ -170,7 +170,7 @@
   <button class="btn" id="next" type="button">التالي ›</button>
 </div>
 
-<script src="rights.js?v=4"></script>
+<script src="rights.js?v=5"></script>
 <script src="i18n.js"></script>
 <script src="catalog.js?v=7"></script>
 <script src="library.js"></script>
@@ -224,9 +224,9 @@
     return t.replace(/\s{2,}/g, ' ').replace(/^[\s:;,.\-–—]+/, '').replace(/[\s:;,.\-–—]+$/, '').trim();
   }
   function setTitle(main, sub) {
-    titleEl.textContent = main || 'RSM4U';
+    titleEl.textContent = main || 'RSM4BOOKS';
     if (sub) { var s = document.createElement('small'); s.textContent = sub; titleEl.appendChild(s); }
-    document.title = (main || 'RSM4U') + ' — RSM4U';
+    document.title = (main || 'RSM4BOOKS') + ' — RSM4BOOKS';
   }
   function fail(html) { stage.classList.remove('is-loading'); stage.innerHTML = '<div class="msg">' + html + '</div>'; pager.hidden = true; }
   function loading() {
@@ -587,7 +587,7 @@
       if (!gate || !gate.allowsReader(b) || (window.RSMcat.publicLanguage && !window.RSMcat.publicLanguage(b))) { rightsBlocked(); return; }
       startReading();
     }).catch(function () {
-      fail('<p>' + t('reader.failed') + '</p><p><a href="index.html">RSM4U</a></p>');
+      fail('<p>' + t('reader.failed') + '</p><p><a href="index.html">RSM4BOOKS</a></p>');
     });
   }
 
@@ -671,7 +671,7 @@
         return;
       }
       openEpub(url);
-    }).catch(function () { fail('<p>' + t('reader.failed') + '</p><p><a href="index.html">RSM4U</a></p>'); });
+    }).catch(function () { fail('<p>' + t('reader.failed') + '</p><p><a href="index.html">RSM4BOOKS</a></p>'); });
   }
 
   /* ---------- saved position, reading stats, extra formats ---------- */
@@ -1347,7 +1347,7 @@
   } catch (e) {}
 
   I.setLang(I.getLang());
-  if (!id) fail('<p><a href="index.html">RSM4U</a></p>');
+  if (!id) fail('<p><a href="index.html">RSM4BOOKS</a></p>');
   else if (id.indexOf('my-') === 0) openLocal();
   else openPublic();
 })();
