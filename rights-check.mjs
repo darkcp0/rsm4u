@@ -10,7 +10,8 @@
 
    Usage: node rights-check.mjs [--root .]
 */
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 
@@ -21,9 +22,24 @@ const args = process.argv.slice(2);
 const rootAt = args.indexOf('--root');
 const ROOT = path.resolve(rootAt >= 0 && args[rootAt + 1] ? args[rootAt + 1] : '.');
 
-const data = JSON.parse(await readFile(path.join(ROOT, 'books.json'), 'utf8'));
-const books = (data && data.books) || {};
-const comics = Object.values(books).filter((b) => b && b.comic);
+/* The catalogue is sharded, so the gate reads every shard. books.json is only
+   read when no shards exist (an older checkout). */
+async function loadBooks() {
+  const dir = path.join(ROOT, 'data', 's');
+  const out = [];
+  if (existsSync(dir)) {
+    for (const f of (await readdir(dir)).filter((n) => n.endsWith('.json')).sort()) {
+      const rows = JSON.parse(await readFile(path.join(dir, f), 'utf8'));
+      if (Array.isArray(rows)) out.push(...rows);
+    }
+    return out;
+  }
+  const data = JSON.parse(await readFile(path.join(ROOT, 'books.json'), 'utf8'));
+  return Object.values((data && data.books) || {});
+}
+
+const books = await loadBooks();
+const comics = books.filter((b) => b && b.comic);
 
 const problems = [];
 let readable = 0;
