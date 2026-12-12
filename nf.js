@@ -184,29 +184,51 @@
   }
 
   /* ---------- images ---------- */
+  /* The cover, in the order that gives the reader the real published cover:
+     1. the archive's own cover image for the item,
+     2. the item's first scanned page through IIIF (the actual cover of a
+        scanned book) when that image is missing or is the "no preview" stub,
+     3. the drawn title cover, only when the item has no scan at all. */
+  function firstPage(id) {
+    return 'https://iiif.archive.org/iiif/' + encodeURIComponent(String(id)) + '$0/full/400,/0/default.jpg';
+  }
   function art(book, cls) {
     var box = el('div', cls || 'nf-card-art');
     var id = book.ident || book.id;
     var cover = coverOf(book);
     var done = false;
+    var step = 0;
     function fallback() {
       if (done) return;
       done = true;
-      var img = box.querySelector('img');
-      if (img) img.remove();
+      var im = box.querySelector('img');
+      if (im) im.remove();
       if (box.querySelector('.nf-card-fallback')) return;
       var f = el('div', 'nf-card-fallback');
       f.appendChild(el('strong', null, I.field ? I.field(book, 'title') : (book.title || '')));
       if (book.author) f.appendChild(el('span', null, book.author));
       box.appendChild(f);
+      box.setAttribute('data-cover', 'drawn');
     }
-    if (!cover) { fallback(); return box; }
     var img = document.createElement('img');
     img.loading = 'lazy';
     img.decoding = 'async';
     img.alt = '';
-    img.addEventListener('load', function () { done = true; });
-    img.addEventListener('error', fallback);
+    img.addEventListener('load', function () {
+      /* The archive answers a missing cover with a tiny stub, which loads fine
+         and would leave an empty box: treat it as a miss and go to page 1. */
+      if (!img.naturalWidth || img.naturalWidth < 40) { next(); return; }
+      done = true;
+      box.setAttribute('data-cover', step === 0 ? 'archive' : 'page');
+    });
+    img.addEventListener('error', next);
+    function next() {
+      if (done) return;
+      step++;
+      if (step === 1 && book.src !== 'o' && id) { img.src = firstPage(id); return; }
+      fallback();
+    }
+    if (!cover) { next(); box.appendChild(img); return box; }
     img.src = cover;
     box.appendChild(img);
     return box;
