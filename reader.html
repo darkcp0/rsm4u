@@ -157,8 +157,8 @@
       posEl.textContent = (page + 1) + ' / ' + total;
     })
       .catch(function () {
-        fail('<p>' + t('reader.failed') + '</p><p>' + t('reader.failedHint') + '</p>' +
-          '<p><a href="https://archive.org/details/' + encodeURIComponent(id) + '" target="_blank" rel="noopener">' + t('reader.iaPage') + '</a></p>');
+        /* No page count and no page images: show the archive's own reader. */
+        embedArchive();
       });
   }
 
@@ -211,6 +211,18 @@
       });
     }
     return step();
+  }
+
+  function embedArchive() {
+    if (window.__rsm4uEmbedded) return;
+    window.__rsm4uEmbedded = true;
+    stage.innerHTML = '';
+    var f = document.createElement('iframe');
+    f.className = 'reader-frame';
+    f.src = 'https://archive.org/embed/' + encodeURIComponent((book && book.ident) || id);
+    f.setAttribute('allowfullscreen', 'true');
+    stage.appendChild(f);
+    pager.hidden = true;
   }
 
   function openLocal() {
