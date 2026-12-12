@@ -916,7 +916,7 @@
   var picksCache = null;
   function loadPicks() {
     if (picksCache) return picksCache;
-    picksCache = fetch('data/shelf-picks.json').then(function (r) { return r.ok ? r.json() : { shelves: {} }; })
+    picksCache = fetch('data/shelf-picks.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : { shelves: {} }; })
       .catch(function () { return { shelves: {} }; });
     return picksCache;
   }
@@ -1107,6 +1107,8 @@
           if (!books.length || (books.length < 5 && item.key !== 'legends' && !item.personal)) { shell.sec.remove(); return; }
           U.fillRow(shell.scroller, item.curated ? books : balanced(books, { want: item.limit || 18, tally: pageAuthors, personal: item.personal }),
             { strict: item.strict, preserve: item.curated });
+          /* The page just grew: check whether the next rows are now near. */
+          setTimeout(pumpRows, 0);
         }
         shell.scroller.appendChild(U.skeletonRow(6));
         function run() {
@@ -1114,16 +1116,33 @@
           shell.scroller.dataset.loaded = '1';
           (item.books ? Promise.resolve(item.books) : item.lazy ? item.lazy() : Promise.resolve([])).then(paint).catch(function () { shell.sec.remove(); });
         }
-        if (typeof IntersectionObserver === 'function') {
-          var io = new IntersectionObserver(function (en) {
-            if (en[0].isIntersecting) { io.disconnect(); run(); }
-          }, { rootMargin: '160px' });
-          io.observe(shell.sec);
-        } else run();
+        /* Rows fill through one shared scroll pump instead of a one-shot
+           observer: a row that is skipped by a fast scroll still loads, and the
+           page always grows the same way on every reload. */
+        shell.sec._rowRun = run;
+        pumpRows();
       });
     });
     rows.appendChild(sentinel);
   }
+
+  var pumpBusy = false;
+  function pumpRows() {
+    if (pumpBusy) return;
+    pumpBusy = true;
+    var rows = [].slice.call(document.querySelectorAll('.nf-row'));
+    var budget = window.innerHeight * 2;
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (!r._rowRun) continue;
+      var box = r.getBoundingClientRect();
+      if (box.top > budget) continue;
+      var fn = r._rowRun; r._rowRun = null; fn();
+    }
+    setTimeout(function () { pumpBusy = false; }, 60);
+  }
+  window.addEventListener('scroll', pumpRows, { passive: true });
+  window.addEventListener('resize', pumpRows, { passive: true });
 
   function curatedBooks(items) {
     /* Only visible rows resolve their own titles; keep the feed's order. */
