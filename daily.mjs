@@ -23,7 +23,7 @@
    Usage: node daily.mjs [--root .] [--target 100000] [--new 400] [--mode auto]
 */
 import { readFile, writeFile, mkdir, readdir, rm, rename } from 'node:fs/promises';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 /* Shelf classification lives in its own module so the rules can be read and
@@ -650,10 +650,12 @@ const TG_OWN_PATH = (() => {
     let best = null, bestN = -1;
     for (const f of alts) {
       try {
-        const d = JSON.parse(readFileSync(path.join(DATA, f), 'utf8'));
-        const posts = Array.isArray(d.posts) ? d.posts : [];
-        /* The freshest export wins: more covers first, then more posts. */
-        const n = posts.filter((p) => p && p.cover).length * 100000 + posts.length;
+        const full = path.join(DATA, f);
+        const d = JSON.parse(readFileSync(full, 'utf8'));
+        if (!Array.isArray(d.posts)) continue;
+        /* Every export writes a cover path per post, so the freshest file is
+           the biggest one on disk. */
+        const n = statSync(full).size;
         if (n > bestN) { bestN = n; best = f; }
       } catch (e) {}
     }
