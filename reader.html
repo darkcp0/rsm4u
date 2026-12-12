@@ -94,7 +94,10 @@
   function fail(html) { stage.innerHTML = '<div class="msg">' + html + '</div>'; pager.hidden = true; }
 
   function pageUrl(i) {
-    return book.page + i + '.jpg';
+    return (book.page || ('https://archive.org/download/' + book.ident + '/page/n')) + i + '.jpg';
+  }
+  function metaUrl() {
+    return book.meta || ('https://archive.org/metadata/' + book.ident);
   }
 
   function show(i) {
@@ -141,7 +144,7 @@
 
   /* Page count: item metadata, then the IIIF manifest, then a bounded probe. */
   function discoverPages(b) {
-    return fetch(b.meta, { cache: 'force-cache' })
+    return fetch(metaUrl(), { cache: 'force-cache' })
       .then(function (r) { return r.json(); })
       .then(function (m) {
         var n = parseInt(m && m.metadata && m.metadata.imagecount, 10);

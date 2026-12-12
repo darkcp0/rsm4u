@@ -645,7 +645,7 @@
     var actions = el('div', 'detail-actions');
     if (isReadable(b)) {
       actions.appendChild(linkBtn('btn btn-accent', 'reader.html?id=' + encodeURIComponent(b.id), t('detail.read'), iconPlay()));
-      if (b.details) actions.appendChild(linkBtn('btn btn-quiet', b.details, t('detail.ia')));
+      actions.appendChild(linkBtn('btn btn-quiet', b.details || ('https://archive.org/details/' + (b.ident || b.id)), t('detail.ia')));
     } else {
       if (b.ol) actions.appendChild(linkBtn('btn btn-accent', b.ol, b.access === 'borrowable' ? t('detail.borrow') : t('detail.ol')));
     }

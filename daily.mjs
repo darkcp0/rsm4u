@@ -111,10 +111,7 @@ function bookFromDoc(doc, today) {
     ar: arabic.test(title),
     genres: cats.filter((c) => c !== 'kids'),
     kids: cats.includes('kids'),
-    cover: `${IA}/download/${doc.identifier}/page/n0.jpg`,
-    page: `${IA}/download/${doc.identifier}/page/n`,
-    meta: `${IA}/metadata/${doc.identifier}`,
-    details: `${IA}/details/${doc.identifier}`,
+
     downloads: doc.downloads || 0,
     added,
   };
