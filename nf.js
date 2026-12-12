@@ -1982,7 +1982,11 @@
       if (!uniq.length) { grid.appendChild(el('p', 'nf-note', s('noResults'))); }
       var frag = document.createDocumentFragment();
       uniq.slice(0, 90).forEach(function (e) {
-        frag.appendChild(U.nfCard({ id: e[2], ident: e[2], src: 'ia', title: e[0], author: e[1], _lite: true, _rd: e[3] !== 0 }));
+        /* The index entry may carry a trailing ninth field: "b" means the build
+           measured this cover as blank, so the card draws its typographic cover
+           and never requests the image. Eight-field entries behave as before. */
+        var blank = e[8] === 'b';
+        frag.appendChild(U.nfCard({ id: e[2], ident: e[2], src: 'ia', title: e[0], author: e[1], _lite: true, _rd: e[3] !== 0, blank: blank }));
       });
       grid.appendChild(frag);
       /* A thin local shelf gets live archive results underneath it. */
