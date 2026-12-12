@@ -431,6 +431,10 @@
           '" target="_blank" rel="noopener">' + t('reader.iaPage') + '</a></p>');
       }
       function startReading() {
+        /* A book the site itself hosts (the Telegram picks in data/books):
+           open the PDF directly. There is no archive.org item behind it, so
+           every archive path below would fail and show an empty panel. */
+        if (book.file && /\.pdf$/i.test(book.file)) { openPdfEmbed(book.file); return; }
         var want = wantedMode();
         var saved = savedPos();
         var start = resumeIndex(saved);

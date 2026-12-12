@@ -380,12 +380,17 @@ async function loadTelegramItems(today) {
       downloads: 0,
       added: it.added || today,
       sub: clean(it.description || '', 140),
-      metaOnly: true,
-      readable: false,
+      /* Readable means the site hosts the file and the reader can open it.
+         Everything else is a link-out and fails closed. */
+      metaOnly: it.readable !== true,
+      readable: it.readable === true,
     };
     if (it.cover) b.cover = it.cover;
-    if (it.details) b.details = it.details;
-    if (it.file) b.file = it.file;
+    /* The post link: `ext` says where the book is read, `details` is the field
+       the site's detail page and the reader's fallback already link to. */
+    const link = it.ext || it.details || '';
+    if (link) { b.ext = link; b.details = link; }
+    if (it.file) b.file = it.file;      /* data/books/<name>.pdf, hosted here */
     out.push(b);
   }
   log('telegram', out.length, 'book posts,', out.filter((b) => b.cover).length, 'with a cover');
