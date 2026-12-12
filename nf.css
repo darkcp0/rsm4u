@@ -541,3 +541,21 @@ html:not([data-theme="light"]) .site-header { background:rgba(11,13,18,.84); bac
   .nf-scroller { padding-inline-start: var(--gutter); padding-inline-end: 0; }
   .nf-row.is-sparse .nf-scroller { padding-inline-end:0; }
 }
+
+/* Real media can replace a designed jacket, never an empty loading panel. */
+.nf-card-fallback.nf-jacket {
+  --jacket:#4f1925;
+  position:absolute; inset:0; display:flex; flex-direction:column; justify-content:center;
+  align-items:stretch; text-align:center; gap:10px; padding:19px 8px 11px;
+  background:radial-gradient(ellipse at 12% 0%,rgba(255,255,255,.11),transparent 65%),linear-gradient(150deg,var(--jacket),#141821 96%);
+  border:1px solid color-mix(in srgb,var(--jacket),#D4AF37 45%); border-radius:inherit; color:#fff3df;
+}
+.nf-jacket::before,.nf-jacket::after { content:''; margin:0 auto; width:30%; height:1px; flex:none; background:#D4AF37; }
+.nf-jacket[data-tone='blue'] { --jacket:#263963; }
+.nf-jacket[data-tone='gold'] { --jacket:#645128; }
+.nf-jacket[data-tone='plum'] { --jacket:#493458; }
+.nf-jacket[data-tone='teal'] { --jacket:#214848; }
+.nf-jacket strong { font-size:clamp(12px,1.4vw,19px); line-height:1.22; font-weight:800; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; }
+.nf-jacket span { color:#f1db9b; margin:0; font-size:clamp(9px,.95vw,13px); line-height:1.25; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.shelf-art { position:relative; overflow:hidden; }
+.shelf-art .card-fallback { height:100%; display:grid; place-content:center; background:linear-gradient(145deg,#603040,#141821); color:#fcf0d3; text-align:center; padding:3px; overflow:hidden; }
