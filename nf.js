@@ -400,18 +400,25 @@
   }
 
   /* ---------- hero ---------- */
+  function arabic(t) { return /[\u0600-\u06FF]/.test(String(t || '')); }
+
   function heroCandidates(manifest) {
-    var out = [];
-    /* A hero title has to fit three lines, so an over-long featured title is
-       skipped in favour of the most-read books. */
-    if (manifest.featured && manifest.featured.id && String(manifest.featured.t || '').length < 62) {
-      out.push({ id: manifest.featured.id, ident: manifest.featured.id, src: 'ia', title: manifest.featured.t, author: manifest.featured.a || '' });
+    var all = [];
+    if (manifest.featured && manifest.featured.id) {
+      all.push({ id: manifest.featured.id, ident: manifest.featured.id, src: 'ia', title: manifest.featured.t, author: manifest.featured.a || '' });
     }
-    triples(manifest.popular).forEach(function (b) {
-      if (out.length < 5 && String(b.title || '').length < 62 && !out.some(function (o) { return o.id === b.id; })) out.push(b);
-    });
+    all = all.concat(triples(manifest.popular), triples(manifest.newest));
+    /* Arabic first: this is an Arabic-first site, so an English title is only
+       a hero when there is no Arabic candidate that fits. */
+    var fits = function (b) { return b && b.id && String(b.title || '').length < 62; };
+    var out = [];
+    var push = function (b) { if (out.length < 5 && fits(b) && !out.some(function (o) { return o.id === b.id; })) out.push(b); };
+    all.filter(function (b) { return fits(b) && arabic(b.title); }).forEach(push);
+    if (!out.length) all.filter(fits).forEach(push);
     return out;
   }
+
+  function isAr2() { return !!(I && I.getLang && I.getLang() === 'ar'); }
 
   function renderHero(manifest, mount) {
     var cands = heroCandidates(manifest);
@@ -496,8 +503,14 @@
       pImg.src = cover;
       pImg.onerror = function () { poster.style.display = 'none'; };
       pImg.onload = function () { poster.style.display = ''; };
-      bgImg.onerror = function () { if (cover && bgImg.src !== cover) bgImg.src = cover; };
-      bgImg.src = C.pageZeroUrl(b.ident || b.id);
+      /* The backdrop is the book's own cover, blurred and scaled by CSS. A
+         missing cover leaves the gradient, never a page scan or a stub. */
+      bgImg.onload = function () {
+        if (!bgImg.naturalWidth || bgImg.naturalWidth < 40) { bgImg.removeAttribute('src'); bgImg.style.display = 'none'; }
+        else bgImg.style.display = '';
+      };
+      bgImg.onerror = function () { bgImg.removeAttribute('src'); bgImg.style.display = 'none'; };
+      bgImg.src = cover || '';
 
       /* The blurb and the numbers come from the archive, once per slide. */
       var seq = index;
@@ -505,6 +518,17 @@
         if (seq !== index) return;
         var m = res[0], desc = res[1];
         var text = plain(desc || (m && m.desc) || '');
+        if (!text) {
+          /* No description anywhere: say something true about the book rather
+             than leaving the hero empty. */
+          var shelfName = (b.genres && b.genres[0] && A.genreLabel) ? A.genreLabel(b.genres[0]) : '';
+          var bits2 = [];
+          if (shelfName) bits2.push(shelfName);
+          if (b.author) bits2.push(b.author);
+          if (m && m.pages > 1) bits2.push(num(m.pages) + ' ' + s('pages'));
+          text = (isAr2() ? 'كتاب من ' : 'A book from ') + (bits2.join(' · ') || (isAr2() ? 'المكتبة' : 'the library')) +
+            (isAr2() ? ' — متاح للقراءة كامل داخل الموقع.' : ' — free to read inside the site.');
+        }
         sub.textContent = text.length > 240 ? text.slice(0, 238) + '…' : text;
         var bits = [];
         if (b.author) bits.push(b.author);
