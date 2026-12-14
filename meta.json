@@ -1,7 +1,7 @@
 {
- "lastRun": "2026-12-13T20:29:52.319Z",
+ "lastRun": "2026-12-14T23:12:43.034Z",
  "mode": "climb",
- "books": 184244,
+ "books": 185440,
  "shelves": 21,
  "shards": 93,
  "counts": {
@@ -22,14 +22,14 @@
   "politics": 1326,
   "cooking": 238,
   "travel": 820,
-  "audio": 2382,
+  "audio": 3581,
   "general": 78271,
   "comics": 199,
-  "en-all": 28465
+  "en-all": 28462
  },
- "searchIndexBytes": 18634358,
+ "searchIndexBytes": 18775881,
  "videos": 242,
- "audiobooks": 2382,
+ "audiobooks": 3581,
  "narrationGrants": 0,
  "sources": [
   "Internet Archive — Arabic texts (free to read, no lending)",
